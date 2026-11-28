@@ -45,6 +45,13 @@ card-pinned: true
 
 Changing a colour keeps the note's "last modified" time, so the note doesn't jump to the top of the board.
 
+## Pull thread
+
+When one note has ended up holding several beats, select one of them and choose **Pull thread** (the needle) in the right-click menu, or run **Yarn: Pull thread** from the command palette. The selected text is cut out of the note and put into a new note of its own. Nothing is left behind, no link either, and you stay where you are. Undo puts the text back; the new note stays.
+
+- **On a phone**, add the command to the mobile toolbar (Settings → Toolbar) and tap the needle with text selected.
+- **Templater.** If Templater is installed, the new note starts from the template named under **Pull thread template** in Yarn's settings, or else from the folder template set in Templater, and the pulled text goes at the end.
+
 ## Weaves
 
 A weave arranges the notes that one note links to. It is meant for a workspace note, such as a story note that links to all of its scene notes.

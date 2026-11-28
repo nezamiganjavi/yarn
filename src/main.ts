@@ -4,6 +4,7 @@ import {
 	ItemView,
 	MarkdownView,
 	Notice,
+	Menu,
 	Platform,
 	addIcon,
 	Plugin,
@@ -12,6 +13,8 @@ import {
 	TFile,
 	ViewStateResult,
 	WorkspaceLeaf,
+	Editor,
+	TFolder,
 	debounce,
 	getAllTags,
 	MarkdownPostProcessorContext,
@@ -42,6 +45,14 @@ const ICON_SVG =
 	'<path d="M57 11 Q 56 26 45 35"/><path d="M73 16 Q 70 33 55 43"/><path d="M84.5 28 Q 80 42 67 48.7"/>' +
 	// the loose end, curling away
 	'<path d="M27 65 C 15 65 9 74 12 81 C 15 88 24 88 36 88"/></g>';
+const NEEDLE = "yarn-needle";
+/** A sewing needle with a thread through its eye. */
+const NEEDLE_SVG =
+	'<g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">' +
+	// the needle: point at bottom left, long eye at top right
+	'<path d="M10 90 L 60 40"/><path d="M60 40 C 63 27 74 16 84 16 C 84 26 73 37 60 40 Z"/>' +
+	// the thread, out of the eye and trailing off below
+	'<path d="M76 24 C 94 34 96 56 80 62 C 66 67 62 78 70 90"/></g>';
 /** Google Keep colour names (as written by the Keep importer) → Yarn palette. */
 const KEEP_COLORS: Record<string, string> = {
 	red: "coral",
@@ -75,6 +86,8 @@ interface YarnSettings {
 	tagNames: string;
 	hideChrome: boolean;
 	cardFont: "system" | "obsidian";
+	/** Templater template for pulled threads; empty = Templater's folder template, if any. */
+	pullTemplate: string;
 	weave: WeaveUi;
 	/** Per note path: which scenes are folded and which loose strips are minimized. */
 	weaveFlags: Record<string, Record<string, boolean>>;
@@ -94,6 +107,7 @@ const DEFAULTS: YarnSettings = {
 	tagNames: "",
 	hideChrome: false,
 	cardFont: "system",
+	pullTemplate: "",
 	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
 	weaveFlags: {},
 };
@@ -123,6 +137,25 @@ export default class YarnPlugin extends Plugin {
 			},
 		});
 		this.addSettingTab(new YarnSettingTab(this.app, this));
+
+		// Pull thread: cut the selection out into a note of its own.
+		addIcon(NEEDLE, NEEDLE_SVG);
+		this.addCommand({
+			id: "pull-thread",
+			name: "Pull thread (move selection to a new note)",
+			icon: NEEDLE,
+			editorCheckCallback: (checking, editor) => {
+				if (!editor.getSelection().trim()) return false;
+				if (!checking) void this.pullThread(editor);
+				return true;
+			},
+		});
+		this.registerEvent(
+			this.app.workspace.on("editor-menu", (menu: Menu, editor: Editor) => {
+				if (!editor.getSelection().trim()) return;
+				menu.addItem((i) => i.setTitle("Pull thread").setIcon(NEEDLE).setSection("selection").onClick(() => void this.pullThread(editor)));
+			}),
+		);
 
 		// Weaves: arrange the notes a note links to.
 		this.registerView(WEAVE_VIEW, (leaf) => new WeaveView(leaf, this));
@@ -483,12 +516,62 @@ export default class YarnPlugin extends Plugin {
 		return dest && IMAGE_EXT.has(dest.extension.toLowerCase()) ? this.app.vault.getResourcePath(dest) : null;
 	}
 
-	async createNote(leaf?: WorkspaceLeaf): Promise<void> {
+	/** A free "Untitled" path where Obsidian would put a new note. */
+	private untitledPath(): { parent: TFolder; path: string } {
 		const active = this.app.workspace.getActiveFile();
 		const parent = this.app.fileManager.getNewFileParent(active?.path ?? "");
 		const dir = parent.isRoot() ? "" : parent.path + "/";
 		let path = normalizePath(`${dir}Untitled.md`);
 		for (let i = 1; this.app.vault.getAbstractFileByPath(path); i++) path = normalizePath(`${dir}Untitled ${i}.md`);
+		return { parent, path };
+	}
+
+	/**
+	 * Cut the selection out of the note and put it in a new note. The new note is written
+	 * first, and the selection is only removed once the text is safely in it.
+	 */
+	async pullThread(editor: Editor): Promise<void> {
+		const text = editor.getSelection().replace(/^\s*\n/, "").replace(/\s+$/, "");
+		if (!text) return;
+		const { parent, path } = this.untitledPath();
+		let file: TFile | null = null;
+		try {
+			file = await this.createFromTemplate(parent, path);
+			if (file) await this.app.vault.process(file, (data) => (data && !data.endsWith("\n") ? data + "\n" : data) + text + "\n");
+			// Created with its text, so Templater's new-file trigger never sees an empty note to overwrite.
+			else file = await this.app.vault.create(path, text + "\n");
+			if (!(await this.app.vault.read(file)).includes(text)) throw new Error("the text did not arrive in the new note");
+		} catch (e) {
+			console.error("Yarn: pull thread failed", e);
+			new Notice("Couldn't pull the thread. Nothing was removed from this note.");
+			return;
+		}
+		editor.replaceSelection("");
+		const made = file;
+		const note = new Notice(`Pulled into “${made.basename}”. Tap to open.`, 6000);
+		note.noticeEl.addEventListener("click", () => void this.app.workspace.getLeaf("tab").openFile(made));
+	}
+
+	/** A new note made by Templater from the pull-thread template (or its folder template); null when there is none. */
+	private async createFromTemplate(parent: TFolder, path: string): Promise<TFile | null> {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const tp = (this.app as any).plugins?.plugins?.["templater-obsidian"]?.templater;
+		if (typeof tp?.create_new_note_from_template !== "function") return null;
+		let name = this.settings.pullTemplate.trim();
+		if (!name && typeof tp.get_new_file_template_for_folder === "function") name = tp.get_new_file_template_for_folder(parent) ?? "";
+		if (!name) return null;
+		const template = [name, name + ".md"].map((n) => this.app.vault.getAbstractFileByPath(normalizePath(n))).find((f) => f instanceof TFile);
+		if (!template) {
+			if (this.settings.pullTemplate.trim()) new Notice(`Yarn: template “${name}” not found, pulling without it.`);
+			return null;
+		}
+		const basename = path.slice(path.lastIndexOf("/") + 1, -3);
+		const made = await tp.create_new_note_from_template(template, parent, basename, false);
+		return made instanceof TFile ? made : null;
+	}
+
+	async createNote(leaf?: WorkspaceLeaf): Promise<void> {
+		const { path } = this.untitledPath();
 		const file = await this.app.vault.create(path, "");
 		const target = leaf ?? this.app.workspace.getLeaf(false);
 		await target.openFile(file, { active: true, state: { mode: "source" } });
@@ -829,6 +912,11 @@ class YarnSettingTab extends PluginSettingTab {
 			.setName("Folder")
 			.setDesc("Only show notes inside this folder. Leave empty for the whole vault. New notes still follow Obsidian's “Default location for new notes”.")
 			.addText((t) => t.setPlaceholder("e.g. Notes").setValue(s.folder).onChange(async (v) => ((s.folder = v), await save())));
+
+		new Setting(containerEl)
+			.setName("Pull thread template")
+			.setDesc("“Pull thread” moves the selected text into a new note. With Templater installed, the new note starts from this template, and the pulled text goes at the end. Leave empty to use the folder template set in Templater, if there is one.")
+			.addText((t) => t.setPlaceholder("e.g. Templates/New note").setValue(s.pullTemplate).onChange(async (v) => ((s.pullTemplate = v), await save(false))));
 
 		new Setting(containerEl)
 			.setName("Label names")
