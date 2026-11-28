@@ -17,6 +17,7 @@ import {
 	TFolder,
 	debounce,
 	getAllTags,
+	parseFrontMatterTags,
 	MarkdownPostProcessorContext,
 	normalizePath,
 	setIcon,
@@ -88,6 +89,14 @@ interface YarnSettings {
 	cardFont: "system" | "obsidian";
 	/** Templater template for pulled threads; empty = Templater's folder template, if any. */
 	pullTemplate: string;
+	/** After pulling: stay in the note, or open the new one (here or in a new tab). */
+	pullOpen: "stay" | "open" | "tab";
+	/** What the new note says about where it came from. */
+	pullTraceNew: "none" | "property" | "link";
+	/** Leave a link to the new note where the text was. */
+	pullTraceOld: boolean;
+	/** Carry the source note's tags over to the new note. */
+	pullTags: boolean;
 	weave: WeaveUi;
 	/** Per note path: which scenes are folded and which loose strips are minimized. */
 	weaveFlags: Record<string, Record<string, boolean>>;
@@ -108,6 +117,10 @@ const DEFAULTS: YarnSettings = {
 	hideChrome: false,
 	cardFont: "system",
 	pullTemplate: "",
+	pullOpen: "stay",
+	pullTraceNew: "none",
+	pullTraceOld: false,
+	pullTags: false,
 	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
 	weaveFlags: {},
 };
@@ -144,16 +157,16 @@ export default class YarnPlugin extends Plugin {
 			id: "pull-thread",
 			name: "Pull thread (move selection to a new note)",
 			icon: NEEDLE,
-			editorCheckCallback: (checking, editor) => {
+			editorCheckCallback: (checking, editor, ctx) => {
 				if (!editor.getSelection().trim()) return false;
-				if (!checking) void this.pullThread(editor);
+				if (!checking) void this.pullThread(editor, ctx.file);
 				return true;
 			},
 		});
 		this.registerEvent(
-			this.app.workspace.on("editor-menu", (menu: Menu, editor: Editor) => {
+			this.app.workspace.on("editor-menu", (menu: Menu, editor: Editor, info) => {
 				if (!editor.getSelection().trim()) return;
-				menu.addItem((i) => i.setTitle("Pull thread").setIcon(NEEDLE).setSection("selection").onClick(() => void this.pullThread(editor)));
+				menu.addItem((i) => i.setTitle("Pull thread").setIcon(NEEDLE).setSection("selection").onClick(() => void this.pullThread(editor, info.file)));
 			}),
 		);
 
@@ -530,26 +543,61 @@ export default class YarnPlugin extends Plugin {
 	 * Cut the selection out of the note and put it in a new note. The new note is written
 	 * first, and the selection is only removed once the text is safely in it.
 	 */
-	async pullThread(editor: Editor): Promise<void> {
+	async pullThread(editor: Editor, from?: TFile | null): Promise<void> {
 		const text = editor.getSelection().replace(/^\s*\n/, "").replace(/\s+$/, "");
 		if (!text) return;
+		const st = this.settings;
+		const src = from ?? this.app.workspace.getActiveFile();
 		const { parent, path } = this.untitledPath();
+
+		// The source note's tags, kept the way they were written: properties stay properties, #tags stay #tags.
+		const cache = st.pullTags && src ? this.app.metadataCache.getFileCache(src) : null;
+		const uniq = (tags: string[]) => tags.filter((t, i) => tags.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === i);
+		const propTags = uniq((parseFrontMatterTags(cache?.frontmatter) ?? []).map((t) => t.replace(/^#/, "")));
+		const inlineTags = uniq((cache?.tags ?? []).map((t) => t.tag));
+		const hasTag = (body: string, tag: string) => body.toLowerCase().split(/[\s,.;:!?()[\]{}"']+/).includes(tag.toLowerCase());
+		/** The new note's text: whatever the template made, the pulled text, then the link back and the tags. */
+		const build = (data: string): string => {
+			let out = (data && !data.endsWith("\n") ? data + "\n" : data) + text + "\n";
+			if (st.pullTraceNew === "link" && src) out += `\nPulled from ${this.app.fileManager.generateMarkdownLink(src, path)}\n`;
+			const tags = inlineTags.filter((t) => !hasTag(out, t));
+			if (tags.length) out += `\n${tags.join(" ")}\n`;
+			return out;
+		};
+
 		let file: TFile | null = null;
 		try {
 			file = await this.createFromTemplate(parent, path);
-			if (file) await this.app.vault.process(file, (data) => (data && !data.endsWith("\n") ? data + "\n" : data) + text + "\n");
+			if (file) await this.app.vault.process(file, build);
 			// Created with its text, so Templater's new-file trigger never sees an empty note to overwrite.
-			else file = await this.app.vault.create(path, text + "\n");
+			else file = await this.app.vault.create(path, build(""));
 			if (!(await this.app.vault.read(file)).includes(text)) throw new Error("the text did not arrive in the new note");
 		} catch (e) {
 			console.error("Yarn: pull thread failed", e);
 			new Notice("Couldn't pull the thread. Nothing was removed from this note.");
 			return;
 		}
-		editor.replaceSelection("");
 		const made = file;
-		const note = new Notice(`Pulled into “${made.basename}”. Tap to open.`, 6000);
-		note.noticeEl.addEventListener("click", () => void this.app.workspace.getLeaf("tab").openFile(made));
+		const fromProp = st.pullTraceNew === "property" && src ? `[[${this.app.metadataCache.fileToLinktext(src, made.path)}]]` : "";
+		if (fromProp || propTags.length) {
+			try {
+				await this.app.fileManager.processFrontMatter(made, (fm) => {
+					if (fromProp) fm["pulled-from"] = fromProp;
+					if (propTags.length) {
+						const have: string[] = (Array.isArray(fm.tags) ? fm.tags : typeof fm.tags === "string" ? fm.tags.split(/[,\s]+/) : []).filter(Boolean).map(String);
+						fm.tags = uniq([...have.map((t) => t.replace(/^#/, "")), ...propTags]);
+					}
+				});
+			} catch (e) {
+				console.error("Yarn: pull thread could not set properties", e);
+				new Notice("Pulled, but the new note's properties could not be set.");
+			}
+		}
+		editor.replaceSelection(st.pullTraceOld ? this.app.fileManager.generateMarkdownLink(made, src?.path ?? "") : "");
+		if (st.pullOpen === "stay") {
+			const note = new Notice(`Pulled into “${made.basename}”. Tap to open.`, 6000);
+			note.noticeEl.addEventListener("click", () => void this.app.workspace.getLeaf("tab").openFile(made));
+		} else await this.app.workspace.getLeaf(st.pullOpen === "tab" ? "tab" : false).openFile(made);
 	}
 
 	/** A new note made by Templater from the pull-thread template (or its folder template); null when there is none. */
@@ -914,11 +962,6 @@ class YarnSettingTab extends PluginSettingTab {
 			.addText((t) => t.setPlaceholder("e.g. Notes").setValue(s.folder).onChange(async (v) => ((s.folder = v), await save())));
 
 		new Setting(containerEl)
-			.setName("Pull thread template")
-			.setDesc("“Pull thread” moves the selected text into a new note. With Templater installed, the new note starts from this template, and the pulled text goes at the end. Leave empty to use the folder template set in Templater, if there is one.")
-			.addText((t) => t.setPlaceholder("e.g. Templates/New note").setValue(s.pullTemplate).onChange(async (v) => ((s.pullTemplate = v), await save(false))));
-
-		new Setting(containerEl)
 			.setName("Label names")
 			.setDesc("Show a short tag under a longer name on cards and in the label list, one per line: Stories/lalkaomilad = A Portrait of Lalka by Milād. Searching still uses the tag itself, and sub-tags carry the name, e.g. Stories/lalkaomilad/Dates.")
 			.addTextArea((t) => {
@@ -1046,6 +1089,43 @@ class YarnSettingTab extends PluginSettingTab {
 			});
 		});
 		fabSetting.controlEl.addClass("yarn-fab-setting");
+
+		new Setting(containerEl).setName("Pull thread").setDesc("Select text in a note and choose “Pull thread” to move it into a new note of its own.").setHeading();
+
+		new Setting(containerEl)
+			.setName("After pulling")
+			.setDesc("Stay to keep pulling threads out of the same note, or go straight to the new one.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ stay: "Stay in this note", open: "Open the new note", tab: "Open the new note in a new tab" })
+					.setValue(s.pullOpen)
+					.onChange(async (v) => ((s.pullOpen = v as YarnSettings["pullOpen"]), await save(false))),
+			);
+
+		new Setting(containerEl)
+			.setName("Trace in the new note")
+			.setDesc("How the new note remembers where it came from: a “pulled-from” property, or a “Pulled from” link under the text.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ none: "None", property: "Property", link: "Link under the text" })
+					.setValue(s.pullTraceNew)
+					.onChange(async (v) => ((s.pullTraceNew = v as YarnSettings["pullTraceNew"]), await save(false))),
+			);
+
+		new Setting(containerEl)
+			.setName("Trace in the old note")
+			.setDesc("Leave a link to the new note where the text was.")
+			.addToggle((t) => t.setValue(s.pullTraceOld).onChange(async (v) => ((s.pullTraceOld = v), await save(false))));
+
+		new Setting(containerEl)
+			.setName("Keep tags")
+			.setDesc("Give the new note the old note's tags. Tags in properties go to properties; #tags in the text go on a last line.")
+			.addToggle((t) => t.setValue(s.pullTags).onChange(async (v) => ((s.pullTags = v), await save(false))));
+
+		new Setting(containerEl)
+			.setName("Template")
+			.setDesc("With Templater installed, the new note starts from this template, and the pulled text goes at the end. Leave empty to use the folder template set in Templater, if there is one.")
+			.addText((t) => t.setPlaceholder("e.g. Templates/New note").setValue(s.pullTemplate).onChange(async (v) => ((s.pullTemplate = v), await save(false))));
 
 		new Setting(containerEl).setName("Weaves").setHeading();
 		const w = s.weave;

@@ -47,10 +47,11 @@ Changing a colour keeps the note's "last modified" time, so the note doesn't jum
 
 ## Pull thread
 
-When one note has ended up holding several beats, select one of them and choose **Pull thread** (the needle) in the right-click menu, or run **Yarn: Pull thread** from the command palette. The selected text is cut out of the note and put into a new note of its own. Nothing is left behind, no link either, and you stay where you are. Undo puts the text back; the new note stays.
+When one note has ended up holding several beats, select one of them and choose **Pull thread** (the needle) in the right-click menu, or run **Yarn: Pull thread** from the command palette. The selected text is cut out of the note and put into a new note of its own. By default nothing is left behind, no link either, and you stay where you are. Undo puts the text back; the new note stays.
 
 - **On a phone**, add the command to the mobile toolbar (Settings → Toolbar) and tap the needle with text selected.
-- **Templater.** If Templater is installed, the new note starts from the template named under **Pull thread template** in Yarn's settings, or else from the folder template set in Templater, and the pulled text goes at the end.
+- **Settings.** Under **Pull thread** in Yarn's settings you can choose to open the new note instead of staying, to have the new note remember its source (a `pulled-from` property, or a "Pulled from" link under the text), to leave a link to the new note where the text was, and to carry the old note's tags over.
+- **Templater.** If Templater is installed, the new note starts from the template named under **Pull thread → Template** in Yarn's settings, or else from the folder template set in Templater, and the pulled text goes at the end.
 
 ## Weaves
 
