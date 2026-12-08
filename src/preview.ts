@@ -10,8 +10,6 @@ export interface Preview {
 	lines: PreviewLine[];
 	/** First embedded image link target, if any (wikilink path or markdown URL). */
 	image?: string;
-	/** Whole note as plain lowercase text, for searching. */
-	searchText: string;
 	truncated: boolean;
 }
 
@@ -99,7 +97,12 @@ export function buildPreview(md: string, title: string, maxLines = 10): Preview 
 		else lines.push(item);
 		lastBlank = false;
 	}
-	return { lines, image: findImage(body), searchText: (title + "\n" + body).toLowerCase(), truncated };
+	return { lines, image: findImage(body), truncated };
+}
+
+/** Whole note (title and body, without properties and %%comments%%) as lowercase text, for searching. */
+export function searchTextOf(md: string, title: string): string {
+	return (title + "\n" + stripFrontmatter(md).replace(/%%[\s\S]*?%%/g, "")).toLowerCase();
 }
 
 /** Obsidian-style default names ("Untitled", "Untitled 3") are hidden on cards, like a blank title. */

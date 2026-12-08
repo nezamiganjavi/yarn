@@ -3,7 +3,7 @@
 A roomy, card-based home screen for Obsidian, built for phones:
 
 - **Card grid.** Notes appear as cards in a two-column masonry layout (more columns on tablets), newest edited first. Cards load in batches as you scroll, so large vaults stay fast. A button in the search bar switches to a single-column list.
-- **Search bar.** Searches note titles and text as you type. Separate words must all match.
+- **Search bar.** Searches note titles and text as you type. Separate words must all match. Yarn reads your notes for searching in the background shortly after Obsidian starts, so results are immediate. If you search before that has finished, matches from titles and labels show at once and the rest follow. If search ever feels slow, run the command **Yarn: Copy search timing report**, which measures where the time goes on that device. The report contains no note text and no search words.
 - **Big + button.** Creates a note in Obsidian's *Default location for new notes* and opens it ready to type.
 - **Colours and wallpapers.** Long-press a card (or right-click it on desktop) to open the sheet. It offers 11 colours, each with light and dark versions, 9 built-in wallpapers, and the option to use any image from your vault as a wallpaper.
 - **Pin notes.** Long-press a card and tap **Pin**. Pinned notes stay at the top under "Pinned", and everything else goes under "Others".

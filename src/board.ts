@@ -2,6 +2,7 @@
 // and in a browser test harness with a mock vault.
 
 import { buildPreview, isPlaceholderTitle, Preview } from "./preview";
+import { SearchIndex } from "./searchindex";
 import { COLORS, WALLPAPERS, contrastInk, resolveColor, wallpaperById, wallpaperImageLink } from "./palette";
 
 export interface NoteRef {
@@ -62,6 +63,25 @@ export interface BoardHost {
 	setChromeHidden?(hidden: boolean): void;
 	/** Optional: pixels at the bottom of the screen covered by floating app UI. */
 	bottomInset?(): number;
+	/** Optional: a search index that outlives this board (the plugin's); otherwise the board keeps its own. */
+	index?: SearchIndex;
+}
+
+/** How long one search took, for the timing report. */
+export interface SearchTiming {
+	query: string;
+	notes: number;
+	matched: number;
+	/** Notes that still had to be read from disk when the search started, and how long that took. */
+	unread: number;
+	readMs: number;
+	/** Matching the notes against the query (once everything was read). */
+	filterMs: number;
+	/** From the search starting to the first cards being on screen. */
+	firstCardsMs: number;
+	/** From the search starting to the final cards being on screen. */
+	totalMs: number;
+	cards: number;
 }
 
 interface CachedPreview {
@@ -111,6 +131,9 @@ export class Board {
 	private suggest!: HTMLElement;
 
 	private cache = new Map<string, CachedPreview>();
+	private index: SearchIndex;
+	/** The most recent searches, newest last. */
+	readonly timings: SearchTiming[] = [];
 	/** Built card elements, reused across re-layouts so nothing flashes or re-animates. */
 	private cards = new Map<string, { mtime: number; el: HTMLElement }>();
 	/** Signature of the list currently on screen; unchanged list = no rebuild. */
@@ -152,6 +175,7 @@ export class Board {
 	constructor(root: HTMLElement, host: BoardHost) {
 		this.root = root;
 		this.host = host;
+		this.index = host.index ?? new SearchIndex((id) => host.read(id));
 		this.build();
 	}
 
@@ -287,11 +311,13 @@ export class Board {
 			else this.showSuggestions();
 			this.updateClear();
 			window.clearTimeout(this.searchTimer);
+			// Once every note is in the index a search is cheap, so the pause can be short.
+			const wait = this.all.every((n) => this.index.has(n)) ? 80 : 160;
 			this.searchTimer = window.setTimeout(() => {
 				this.query = this.input.value;
 				this.scroller.scrollTop = 0;
 				void this.applyFilter(BATCH);
-			}, 160);
+			}, wait);
 		});
 		this.input.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") this.input.blur();
@@ -610,50 +636,79 @@ export class Board {
 			md = "";
 		}
 		const preview = buildPreview(md, note.title, this.host.previewLines);
+		this.index.put(note, md);
 		this.cache.set(note.id, { mtime: note.mtime, preview });
 		return preview;
+	}
+
+	/** The notes matching the query, using whatever text the index has (titles for the rest). */
+	private matches(q: string): NoteRef[] {
+		const terms = q.split(/\s+/).filter(Boolean);
+		return this.all.filter((n) => {
+			const text = this.index.text(n) ?? n.title.toLowerCase();
+			return terms.every((term) => {
+				// "-word" / "-#tag" excludes notes that match.
+				const negate = term.length > 1 && term.startsWith("-");
+				const t = negate ? term.slice(1) : term;
+				let hit: boolean;
+				if (UNTAGGED.has(t) && this.host.getTags) {
+					// "#unlabelled": notes with no tags (Keep's colour/pin tags don't count).
+					hit = this.host.getTags(n.id).length === 0;
+				} else if (t.startsWith("#") && t.length > 1 && this.host.getTags) {
+					// "#tag" matches the note's tags (and nested ones like #tag/sub), not just text.
+					const want = t.slice(1);
+					hit = this.host.getTags(n.id).some((g) => {
+						const tag = g.toLowerCase();
+						return tag === want || tag.startsWith(want + "/");
+					});
+				} else hit = text.includes(t);
+				return negate ? !hit : hit;
+			});
+		});
 	}
 
 	/** Returns true if the board was rebuilt. With an anchor, it re-centres on that note. */
 	private async applyFilter(renderCount: number, anchor: { id: string; offset: number } | null = null): Promise<boolean> {
 		const run = ++this.filterRun;
 		const q = this.query.trim().toLowerCase();
-		if (!q) {
-			this.shown = this.all;
-		} else {
-			const terms = q.split(/\s+/).filter(Boolean);
-			// Make sure every note has been read once (cached by mtime afterwards).
-			const missing = this.all.filter((n) => this.cache.get(n.id)?.mtime !== n.mtime);
-			if (missing.length) {
-				this.setStatus(`Searching ${this.all.length} notes…`);
-				for (let i = 0; i < missing.length; i += 40) {
-					await Promise.all(missing.slice(i, i + 40).map((n) => this.previewFor(n)));
-					if (run !== this.filterRun) return false; // a newer search started
-				}
-			}
-			this.shown = this.all.filter((n) => {
-				const text = this.cache.get(n.id)?.preview.searchText ?? n.title.toLowerCase();
-				return terms.every((term) => {
-					// "-word" / "-#tag" excludes notes that match.
-					const negate = term.length > 1 && term.startsWith("-");
-					const t = negate ? term.slice(1) : term;
-					let hit: boolean;
-					if (UNTAGGED.has(t) && this.host.getTags) {
-						// "#unlabelled": notes with no tags (Keep's colour/pin tags don't count).
-						hit = this.host.getTags(n.id).length === 0;
-					} else if (t.startsWith("#") && t.length > 1 && this.host.getTags) {
-						// "#tag" matches the note's tags (and nested ones like #tag/sub), not just text.
-						const want = t.slice(1);
-						hit = this.host.getTags(n.id).some((g) => {
-							const tag = g.toLowerCase();
-							return tag === want || tag.startsWith(want + "/");
-						});
-					} else hit = text.includes(t);
-					return negate ? !hit : hit;
-				});
-			});
+		if (!q) return this.show(this.all, q, run, renderCount, anchor);
+		const t0 = performance.now();
+		const timing: SearchTiming = { query: q, notes: this.all.length, matched: 0, unread: 0, readMs: 0, filterMs: 0, firstCardsMs: 0, totalMs: 0, cards: 0 };
+		let rebuilt = false;
+		const unread = this.index.missing(this.all);
+		timing.unread = unread.length;
+		if (unread.length) {
+			// Some notes have not been read yet. Show what already matches (read notes in full,
+			// the rest by title and tags) right away, then finish reading and complete the list.
+			rebuilt = await this.show(this.matches(q), q, run, renderCount, anchor, unread.length);
+			if (run !== this.filterRun) return rebuilt;
+			timing.firstCardsMs = performance.now() - t0;
+			const tRead = performance.now();
+			const done = await this.index.fill(unread, () => run !== this.filterRun);
+			if (!done || run !== this.filterRun) return rebuilt; // a newer search started
+			timing.readMs = performance.now() - tRead;
 		}
-		if (run !== this.filterRun) return false;
+		const tFilter = performance.now();
+		const found = this.matches(q);
+		timing.filterMs = performance.now() - tFilter;
+		timing.matched = found.length;
+		rebuilt = (await this.show(found, q, run, renderCount, anchor)) || rebuilt;
+		if (run !== this.filterRun) return rebuilt;
+		timing.totalMs = performance.now() - t0;
+		if (!timing.firstCardsMs) timing.firstCardsMs = timing.totalMs;
+		timing.cards = this.columnsEl.querySelectorAll(".yarn-card").length;
+		this.timings.push(timing);
+		if (this.timings.length > 12) this.timings.shift();
+		return rebuilt;
+	}
+
+	/**
+	 * Put a list of notes on the board. `unread` > 0 means the list is not final yet
+	 * (that many notes are still being read). Returns true if the board was rebuilt.
+	 */
+	private async show(list: NoteRef[], q: string, run: number, renderCount: number, anchor: { id: string; offset: number } | null, unread = 0): Promise<boolean> {
+		this.shown = list;
+		const searching = unread ? `Searching ${unread} more notes…` : "";
 		// Pinned notes first, in their usual order.
 		const pinned = this.shown.filter((n) => this.styleOf(n.id).pinned);
 		this.pinnedIds = new Set(pinned.map((n) => n.id));
@@ -664,6 +719,7 @@ export class Board {
 		// (This must not cancel a batch that is still loading, or the board would stay empty.)
 		if (sig === this.shownSig && this.columnsEl.querySelector(".yarn-card")) {
 			this.restyle();
+			this.setStatus(searching);
 			return false;
 		}
 		this.shownSig = sig;
@@ -672,6 +728,7 @@ export class Board {
 			const ids = new Set(this.all.map((n) => n.id));
 			for (const id of this.cards.keys()) if (!ids.has(id)) this.cards.delete(id);
 		}
+		if (unread) this.setStatus(searching);
 		await this.resetColumns();
 		const layout = this.generation;
 		await this.renderPinned();
@@ -679,9 +736,10 @@ export class Board {
 		const idx = anchor ? this.shown.findIndex((n) => n.id === anchor.id) : -1;
 		if (idx >= this.pinnedCount) await this.jumpTo(idx, anchor!.offset);
 		else await this.renderUpTo(renderCount);
-		if (!this.shown.length) {
-			this.setStatus(q ? "No matching notes" : "", !q);
-		} else this.setStatus("");
+		if (run !== this.filterRun) return true;
+		if (unread) this.setStatus(searching);
+		else if (!this.shown.length) this.setStatus(q ? "No matching notes" : "", !q);
+		else this.setStatus("");
 		this.updateScrubber();
 		return true;
 	}

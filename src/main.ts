@@ -22,7 +22,8 @@ import {
 	normalizePath,
 	setIcon,
 } from "obsidian";
-import { Board, BoardHost, BoardState, NoteRef, NoteStyle } from "./board";
+import { Board, BoardHost, BoardState, NoteRef, NoteStyle, SearchTiming } from "./board";
+import { SearchIndex } from "./searchindex";
 import { FAB_PRESETS } from "./palette";
 import { buildPreview, isPlaceholderTitle } from "./preview";
 import { WEAVE_SKINS, Weave, WeaveHost, WeaveUi } from "./weave";
@@ -136,6 +137,13 @@ export default class YarnPlugin extends Plugin {
 	settings!: YarnSettings;
 	/** Last board state, used as a fallback when the view is re-created. */
 	lastState: BoardState = {};
+	/** Every note's text for searching. Kept here so it survives the board being closed and re-opened. */
+	searchIndex = new SearchIndex(async (id) => {
+		const f = this.file(id);
+		return f ? this.app.vault.cachedRead(f) : "";
+	});
+	/** Search timings of the last board that was closed, for the timing report. */
+	lastTimings: SearchTiming[] = [];
 
 	async onload(): Promise<void> {
 		this.settings = Object.assign({}, DEFAULTS, await this.loadData());
@@ -202,9 +210,33 @@ export default class YarnPlugin extends Plugin {
 				new Notice("Yarn layout report copied");
 			},
 		});
+		this.addCommand({
+			id: "copy-search-timing-report",
+			name: "Copy search timing report (for troubleshooting)",
+			callback: async () => {
+				const notice = new Notice("Yarn: measuring search…", 0);
+				let report: string;
+				try {
+					report = await this.searchReport();
+				} finally {
+					notice.hide();
+				}
+				await navigator.clipboard.writeText(report);
+				new Notice("Yarn search timing report copied");
+			},
+		});
 
-		const refresh = debounce(() => this.forEachView((v) => void v.board?.refresh()), 400, true);
+		const refresh = debounce(
+			() => {
+				this.searchIndex.warm(this.listNotes());
+				this.forEachView((v) => void v.board?.refresh());
+			},
+			400,
+			true,
+		);
 		this.app.workspace.onLayoutReady(() => {
+			// Read the notes for searching in the background, once startup has settled.
+			window.setTimeout(() => this.searchIndex.warm(this.listNotes()), 1500);
 			this.registerEvent(this.app.vault.on("create", refresh));
 			this.registerEvent(this.app.vault.on("delete", refresh));
 			this.registerEvent(this.app.vault.on("rename", refresh));
@@ -315,6 +347,60 @@ export default class YarnPlugin extends Plugin {
 		}
 		const header = document.querySelector(".workspace-leaf.mod-active .view-header");
 		if (header) lines.push(`view-header display=${getComputedStyle(header).display} h=${Math.round(header.getBoundingClientRect().height)}`);
+		return lines.join("\n");
+	}
+
+	/**
+	 * Where search time goes on this device: how fast notes can be read, how fast they
+	 * can be matched, and how long the most recent searches took. Contains no note text
+	 * and no search words.
+	 */
+	async searchReport(): Promise<string> {
+		const ms = (n: number) => (n < 10 ? n.toFixed(1) : String(Math.round(n))) + " ms";
+		const notes = this.listNotes();
+		const files = notes.map((n) => this.file(n.id)).filter((f): f is TFile => !!f);
+		const where = Platform.isMobile ? (Platform.isAndroidApp ? "Android" : Platform.isIosApp ? "iOS" : "mobile") : "desktop";
+		const lines = [`Yarn ${this.manifest.version} · Obsidian ${(this.app as unknown as { appVersion?: string }).appVersion ?? "?"} · ${where} · ${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio}`];
+		const before = this.searchIndex.stats();
+		lines.push(`notes: ${notes.length} · in the search index: ${before.notes} (${(before.chars / 1e6).toFixed(2)}M characters) · files read so far: ${before.reads}`);
+		lines.push(before.warmMs < 0 ? "background fill: has not run yet" : `background fill: read ${before.warmNotes} notes in ${ms(before.warmMs)}`);
+
+		// How long reading every note takes: from disk, and through Obsidian's cache.
+		const readAll = async (read: (f: TFile) => Promise<string>): Promise<number> => {
+			const t0 = performance.now();
+			for (let i = 0; i < files.length; i += 40) await Promise.all(files.slice(i, i + 40).map((f) => read(f).catch(() => "")));
+			return performance.now() - t0;
+		};
+		const disk = await readAll((f) => this.app.vault.read(f));
+		lines.push(`read every note from disk: ${ms(disk)} (${(disk / Math.max(1, files.length)).toFixed(2)} ms per note)`);
+		lines.push(`read every note again (Obsidian's cache): ${ms(await readAll((f) => this.app.vault.cachedRead(f)))}`);
+
+		// How long matching takes once the text is in memory.
+		await this.searchIndex.fill(notes);
+		let t0 = performance.now();
+		let hits = 0;
+		for (const n of notes) if (this.searchIndex.text(n)?.includes("the")) hits++;
+		lines.push(`match one word against every note: ${ms(performance.now() - t0)} (${hits} matches)`);
+		t0 = performance.now();
+		for (const n of notes) this.getStyle(n.id);
+		lines.push(`look up pin and colour of every note: ${ms(performance.now() - t0)}`);
+		t0 = performance.now();
+		for (const n of notes) this.getTags(n.id);
+		lines.push(`look up tags of every note: ${ms(performance.now() - t0)}`);
+
+		let timings = this.lastTimings;
+		this.forEachView((v) => {
+			if (v.board?.timings.length) timings = v.board.timings;
+		});
+		lines.push(timings.length ? "recent searches (oldest first):" : "recent searches: none yet (search on the board, then run this again)");
+		for (const t of timings) {
+			const words = t.query.split(/\s+/).length;
+			lines.push(
+				`  ${t.query.length} chars, ${words} word${words === 1 ? "" : "s"}: ${t.matched}/${t.notes} matched · ` +
+					(t.unread ? `${t.unread} notes unread, read in ${ms(t.readMs)} · ` : "all notes already read · ") +
+					`match ${ms(t.filterMs)} · first cards ${ms(t.firstCardsMs)} · done ${ms(t.totalMs)} · ${t.cards} cards`,
+			);
+		}
 		return lines.join("\n");
 	}
 
@@ -731,6 +817,7 @@ class YarnView extends ItemView {
 				p.updateChrome();
 			},
 			bottomInset: () => p.bottomInset(),
+			index: p.searchIndex,
 			setLayout: (layout) => {
 				p.settings.layout = layout;
 				void p.saveSettings();
@@ -754,6 +841,7 @@ class YarnView extends ItemView {
 	async onClose(): Promise<void> {
 		if (this.board) {
 			this.plugin.lastState = this.board.state;
+			if (this.board.timings.length) this.plugin.lastTimings = this.board.timings;
 			this.board.destroy();
 			this.board = null;
 		}
