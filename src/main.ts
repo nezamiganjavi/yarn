@@ -97,6 +97,8 @@ interface YarnSettings {
 	pullTraceOld: boolean;
 	/** Carry the source note's tags over to the new note. */
 	pullTags: boolean;
+	/** Give the new note the source note's "created" property instead of the template's fresh one. */
+	pullCreated: boolean;
 	weave: WeaveUi;
 	/** Per note path: which scenes are folded and which loose strips are minimized. */
 	weaveFlags: Record<string, Record<string, boolean>>;
@@ -121,6 +123,7 @@ const DEFAULTS: YarnSettings = {
 	pullTraceNew: "none",
 	pullTraceOld: false,
 	pullTags: false,
+	pullCreated: false,
 	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
 	weaveFlags: {},
 };
@@ -579,9 +582,14 @@ export default class YarnPlugin extends Plugin {
 		}
 		const made = file;
 		const fromProp = st.pullTraceNew === "property" && src ? `[[${this.app.metadataCache.fileToLinktext(src, made.path)}]]` : "";
-		if (fromProp || propTags.length) {
+		// The source note's "created" property, whatever its capitalisation.
+		const srcFm: Record<string, unknown> = (st.pullCreated && src ? this.app.metadataCache.getFileCache(src)?.frontmatter : null) ?? {};
+		const createdKey = Object.keys(srcFm).find((k) => k.toLowerCase() === "created");
+		const created = createdKey ? srcFm[createdKey] : null;
+		if (fromProp || propTags.length || created != null) {
 			try {
 				await this.app.fileManager.processFrontMatter(made, (fm) => {
+					if (created != null) fm[Object.keys(fm).find((k) => k.toLowerCase() === "created") ?? createdKey!] = created;
 					if (fromProp) fm["pulled-from"] = fromProp;
 					if (propTags.length) {
 						const have: string[] = (Array.isArray(fm.tags) ? fm.tags : typeof fm.tags === "string" ? fm.tags.split(/[,\s]+/) : []).filter(Boolean).map(String);
@@ -1121,6 +1129,11 @@ class YarnSettingTab extends PluginSettingTab {
 			.setName("Keep tags")
 			.setDesc("Give the new note the old note's tags. Tags in properties go to properties; #tags in the text go on a last line.")
 			.addToggle((t) => t.setValue(s.pullTags).onChange(async (v) => ((s.pullTags = v), await save(false))));
+
+		new Setting(containerEl)
+			.setName("Keep created date")
+			.setDesc("Give the new note the old note's “created” property, so a pulled thread keeps the date it was first written instead of the date it was pulled.")
+			.addToggle((t) => t.setValue(s.pullCreated).onChange(async (v) => ((s.pullCreated = v), await save(false))));
 
 		new Setting(containerEl)
 			.setName("Template")
