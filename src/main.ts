@@ -97,6 +97,10 @@ interface YarnSettings {
 	pullTraceOld: boolean;
 	/** Carry the source note's tags over to the new note. */
 	pullTags: boolean;
+	/** Give the new note some of the source note's properties, over whatever the template set. */
+	pullProps: boolean;
+	/** Which properties, one name per line. */
+	pullPropNames: string;
 	weave: WeaveUi;
 	/** Per note path: which scenes are folded and which loose strips are minimized. */
 	weaveFlags: Record<string, Record<string, boolean>>;
@@ -121,6 +125,8 @@ const DEFAULTS: YarnSettings = {
 	pullTraceNew: "none",
 	pullTraceOld: false,
 	pullTags: false,
+	pullProps: false,
+	pullPropNames: "created",
 	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
 	weaveFlags: {},
 };
@@ -579,9 +585,14 @@ export default class YarnPlugin extends Plugin {
 		}
 		const made = file;
 		const fromProp = st.pullTraceNew === "property" && src ? `[[${this.app.metadataCache.fileToLinktext(src, made.path)}]]` : "";
-		if (fromProp || propTags.length) {
+		// The properties to carry over from the source note, matched whatever their capitalisation.
+		const srcFm: Record<string, unknown> = (st.pullProps && src ? this.app.metadataCache.getFileCache(src)?.frontmatter : null) ?? {};
+		const wanted = st.pullPropNames.split("\n").map((n) => n.trim().replace(/:$/, "").toLowerCase()).filter(Boolean);
+		const kept = Object.keys(srcFm).filter((k) => wanted.includes(k.toLowerCase()) && srcFm[k] != null);
+		if (fromProp || propTags.length || kept.length) {
 			try {
 				await this.app.fileManager.processFrontMatter(made, (fm) => {
+					for (const k of kept) fm[Object.keys(fm).find((n) => n.toLowerCase() === k.toLowerCase()) ?? k] = srcFm[k];
 					if (fromProp) fm["pulled-from"] = fromProp;
 					if (propTags.length) {
 						const have: string[] = (Array.isArray(fm.tags) ? fm.tags : typeof fm.tags === "string" ? fm.tags.split(/[,\s]+/) : []).filter(Boolean).map(String);
@@ -1121,6 +1132,15 @@ class YarnSettingTab extends PluginSettingTab {
 			.setName("Keep tags")
 			.setDesc("Give the new note the old note's tags. Tags in properties go to properties; #tags in the text go on a last line.")
 			.addToggle((t) => t.setValue(s.pullTags).onChange(async (v) => ((s.pullTags = v), await save(false))));
+
+		new Setting(containerEl)
+			.setName("Keep properties")
+			.setDesc("Give the new note these properties from the old note, one name per line. They replace what the template sets, so with “created” a pulled thread keeps the date it was first written.")
+			.addToggle((t) => t.setValue(s.pullProps).onChange(async (v) => ((s.pullProps = v), await save(false))))
+			.addTextArea((t) => {
+				t.setPlaceholder("created").setValue(s.pullPropNames).onChange(async (v) => ((s.pullPropNames = v), await save(false)));
+				t.inputEl.rows = 3;
+			});
 
 		new Setting(containerEl)
 			.setName("Template")
