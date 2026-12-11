@@ -564,7 +564,7 @@ export class Board {
 		this.layoutBtn.setAttribute("aria-label", grid ? "List view" : "Grid view");
 	}
 
-	private updateChromeBtn(): void {
+	updateChromeBtn(): void {
 		if (!this.chromeBtn) return;
 		const hidden = !!this.host.chromeHidden;
 		this.chromeBtn.replaceChildren();
