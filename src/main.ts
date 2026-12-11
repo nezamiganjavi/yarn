@@ -27,6 +27,7 @@ import { SearchIndex } from "./searchindex";
 import { FAB_PRESETS } from "./palette";
 import { buildPreview, isPlaceholderTitle } from "./preview";
 import { WEAVE_SKINS, Weave, WeaveHost, WeaveUi } from "./weave";
+import { attachFeel, openFrom } from "./feel";
 import { WeaveModel, allItems, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave } from "./weavemodel";
 
 export const VIEW_TYPE = "yarn-view";
@@ -88,6 +89,12 @@ interface YarnSettings {
 	tagNames: string;
 	hideChrome: boolean;
 	cardFont: "system" | "obsidian";
+	/** The look of the whole plugin: the board, its sheets and weaves. */
+	globalTheme: "basic" | "resonance";
+	/** Resonance: the colour of its light. */
+	resonancePalette: "aura" | "tide" | "ember" | "meadow";
+	/** Resonance: the search bar and + button fade away after a few idle seconds. */
+	resonanceRest: boolean;
 	/** Templater template for pulled threads; empty = Templater's folder template, if any. */
 	pullTemplate: string;
 	/** After pulling: stay in the note, or open the new one (here or in a new tab). */
@@ -121,6 +128,9 @@ const DEFAULTS: YarnSettings = {
 	tagNames: "",
 	hideChrome: false,
 	cardFont: "system",
+	globalTheme: "basic",
+	resonancePalette: "aura",
+	resonanceRest: true,
 	pullTemplate: "",
 	pullOpen: "stay",
 	pullTraceNew: "none",
@@ -278,6 +288,25 @@ export default class YarnPlugin extends Plugin {
 		document.body.classList.toggle("yarn-system-font", this.settings.cardFont === "system");
 		this.reclaimTopSpace(hide ? active : null);
 		this.forEachView((v) => v.board?.updateInsets());
+		this.applyTheme();
+	}
+
+	get resonant(): boolean {
+		return this.settings.globalTheme === "resonance";
+	}
+
+	/** Put the global theme on every open board and weave. Safe to call often. */
+	applyTheme(): void {
+		const on = this.resonant;
+		this.forEachView((v) => v.syncTheme(on));
+		this.forEachWeave((v) => v.syncTheme());
+	}
+
+	/** The theme's colours live in CSS variables scoped to this element. */
+	themeScope(el: HTMLElement | null | undefined): void {
+		if (!el) return;
+		el.classList.add("yg-scope");
+		el.dataset.yp = this.settings.resonancePalette;
 	}
 
 	private sidebarsWereOpen: { left: boolean; right: boolean } | null = null;
@@ -773,10 +802,16 @@ class YarnView extends ItemView {
 			open: (id, newTab) => {
 				const f = p.file(id);
 				if (!f) return;
+				const card = newTab || !p.resonant ? null : this.contentEl.querySelector<HTMLElement>(`.yarn-column .yarn-card[data-id="${CSS.escape(id)}"]`);
+				if (card) openFrom(card, "card");
 				const target = newTab ? this.app.workspace.getLeaf("tab") : this.leaf;
 				void target.openFile(f, { active: true });
 			},
-			create: () => void p.createNote(this.leaf),
+			create: () => {
+				const fab = p.resonant ? this.contentEl.querySelector<HTMLElement>(".yarn-fab") : null;
+				if (fab) openFrom(fab, "new");
+				void p.createNote(this.leaf);
+			},
 			remove: async (id) => {
 				const f = p.file(id);
 				if (!f) return;
@@ -845,7 +880,22 @@ class YarnView extends ItemView {
 			this.board.destroy();
 			this.board = null;
 		}
+		this.syncTheme(false);
 		this.plugin.updateChrome();
+	}
+
+	private feel: (() => void) | null = null;
+	/** Resonance on or off for this board: its class, its palette and its interaction layer. */
+	syncTheme(on: boolean): void {
+		const p = this.plugin, root = this.contentEl.querySelector<HTMLElement>(".yarn-root");
+		p.themeScope(root);
+		root?.classList.toggle("yg", on);
+		if (on && root && !this.feel) this.feel = attachFeel(this.contentEl, { restAfter: () => (p.settings.resonanceRest ? 3500 : 0) });
+		else if ((!on || !root) && this.feel) {
+			this.feel();
+			this.feel = null;
+			root?.classList.remove("is-resting");
+		}
 	}
 }
 
@@ -893,6 +943,20 @@ class WeaveView extends ItemView {
 		window.clearTimeout(this.reloadTimer);
 		this.weave?.destroy();
 		this.weave = null;
+		this.syncTheme();
+	}
+
+	private feel: (() => void) | null = null;
+	/** The Resonance look is one of the weave looks; when it is the one in use, give it its palette and motion. */
+	syncTheme(): void {
+		const p = this.plugin, root = this.weave ? this.contentEl.querySelector<HTMLElement>(".yw-root") : null;
+		p.themeScope(root);
+		const on = !!root && p.settings.weave.skin === "resonance";
+		if (on && !this.feel) this.feel = attachFeel(this.contentEl, { restAfter: () => 0 });
+		else if (!on && this.feel) {
+			this.feel();
+			this.feel = null;
+		}
 	}
 
 	private get defaults() {
@@ -943,13 +1007,17 @@ class WeaveView extends ItemView {
 			save: (m) => this.queueSave(m),
 			ui: p.settings.weave,
 			flags: (p.settings.weaveFlags[file.path] = p.settings.weaveFlags[file.path] ?? {}),
-			saveUi: () => void p.saveSettings(),
+			saveUi: () => {
+				void p.saveSettings();
+				p.applyTheme(); // the look may have been switched from the weave's own Options
+			},
 			isDark: () => document.body.classList.contains("theme-dark"),
 		};
 		this.weave?.destroy();
 		this.contentEl.empty();
 		this.weave = new Weave(this.contentEl, host, model);
 		this.weave.setBottomInset(p.bottomInset());
+		this.syncTheme();
 		if (dirty) this.queueSave(model);
 		// refresh the tab title
 		(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
@@ -1049,6 +1117,44 @@ class YarnSettingTab extends PluginSettingTab {
 					void v.board?.refresh();
 				});
 		};
+
+		new Setting(containerEl)
+			.setName("Global theme")
+			.setDesc("The look of the board and of weaves. Basic follows your Obsidian theme. Resonance is a white surface whose notes rise out of it on soft coloured light.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ basic: "Basic", resonance: "Resonance" })
+					.setValue(s.globalTheme)
+					.onChange(async (v) => {
+						s.globalTheme = v as YarnSettings["globalTheme"];
+						// Weaves follow the global theme, and can still be given another look of their own afterwards.
+						if (s.globalTheme === "resonance") s.weave.skin = "resonance";
+						else if (s.weave.skin === "resonance") s.weave.skin = "yarn";
+						await save(false);
+						this.plugin.forEachWeave((w) => w.weave?.restyle());
+						this.plugin.updateChrome();
+						this.display();
+					}),
+			);
+		if (s.globalTheme === "resonance") {
+			new Setting(containerEl)
+				.setName("Resonance palette")
+				.setDesc("The colour of the light under the notes and of the accent.")
+				.addDropdown((d) =>
+					d
+						.addOptions({ aura: "Aura (pink and violet)", tide: "Tide (blue and aqua)", ember: "Ember (coral and amber)", meadow: "Meadow (green and teal)" })
+						.setValue(s.resonancePalette)
+						.onChange(async (v) => {
+							s.resonancePalette = v as YarnSettings["resonancePalette"];
+							await save(false);
+							this.plugin.updateChrome();
+						}),
+				);
+			new Setting(containerEl)
+				.setName("Rest when idle")
+				.setDesc("Resonance: the search bar and the + button fade away after a few seconds without input, and return when you move, scroll or tap.")
+				.addToggle((t) => t.setValue(s.resonanceRest).onChange(async (v) => ((s.resonanceRest = v), await save(false))));
+		}
 
 		new Setting(containerEl)
 			.setName("Open on startup")
@@ -1240,6 +1346,7 @@ class YarnSettingTab extends PluginSettingTab {
 		const saveWeave = async () => {
 			await this.plugin.saveSettings();
 			this.plugin.forEachWeave((v) => v.weave?.restyle());
+			this.plugin.applyTheme();
 		};
 		new Setting(containerEl)
 			.setName("Look")
