@@ -37,6 +37,7 @@ export const WEAVE_SKINS: Array<{ id: string; name: string; sw: string[] }> = [
 	{ id: "margin", name: "Margin", sw: ["#fbfbfa", "#b3362b", "#1d1d1f", "#2c4f9e", "#cfcfcc"] },
 	{ id: "snap", name: "Snap", sw: ["#ebe6f5", "#fbdfe8", "#fffefe", "#d9e8fb", "#d8f0e4"] },
 	{ id: "quiet", name: "Quiet", sw: ["#f5f5f6", "#ffffff", "#74747e", "#dedee2", "#7c5bed"] },
+	{ id: "resonance", name: "Resonance", sw: ["#f9f8fb", "#ffffff", "#f4a9cf", "#b9a2f5", "#8a3fd6"] },
 ];
 
 type Target =
@@ -529,6 +530,8 @@ export class Weave {
 				e.style.transform = "";
 			}),
 		);
+		// Don't leave the slide switched on: a note picked up with it would fly in from the corner of the view.
+		window.setTimeout(() => moved.forEach((e) => e.style.transform || (e.style.transition = "")), 260);
 	}
 
 	// ---------- moves ----------
@@ -639,6 +642,7 @@ export class Weave {
 		const ids = this.payloadIds(this.state, p.id);
 		for (const k of ["backgroundColor", "backgroundImage", "borderColor", "padding", "color"] as const) g.style[k] = cs[k];
 		g.style.width = r.width + "px";
+		g.style.transition = "none"; // it may still carry the slide from a re-layout (see flip)
 		g.classList.remove(K("is-pressing"), K("is-open"));
 		g.classList.add(K("ghost"));
 		if (ids.length > 1) el("span", "more", g, "+" + (ids.length - 1));

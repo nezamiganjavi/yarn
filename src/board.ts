@@ -1181,6 +1181,9 @@ export class Board {
 		card.classList.toggle("has-color", !!color);
 		card.classList.toggle("is-pinned", !!style.pinned);
 		card.style.backgroundColor = color ?? "";
+		// Themes that draw colour their own way (Resonance: as the note's glow) read it from here.
+		if (color && style.color) card.dataset.color = style.color;
+		else delete card.dataset.color;
 
 		const wp = wallpaperById(style.wallpaper);
 		const link = wallpaperImageLink(style.wallpaper);
