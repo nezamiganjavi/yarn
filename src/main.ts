@@ -887,14 +887,16 @@ class YarnView extends ItemView {
 	private feel: (() => void) | null = null;
 	/** Resonance on or off for this board: its class, its palette and its interaction layer. */
 	syncTheme(on: boolean): void {
-		const p = this.plugin, root = this.contentEl.querySelector<HTMLElement>(".yarn-root");
-		p.themeScope(root);
-		root?.classList.toggle("yg", on);
+		// Board turns the element it is given into its root (it adds "yarn-root" to contentEl itself), so the
+		// root is this view's own content element, not a child of it.
+		const p = this.plugin, root = this.board ? this.contentEl : null;
+		if (root) p.themeScope(root);
+		this.contentEl.classList.toggle("yg", on && !!root);
 		if (on && root && !this.feel) this.feel = attachFeel(this.contentEl, { restAfter: () => (p.settings.resonanceRest ? 3500 : 0) });
 		else if ((!on || !root) && this.feel) {
 			this.feel();
 			this.feel = null;
-			root?.classList.remove("is-resting");
+			this.contentEl.classList.remove("is-resting");
 		}
 	}
 }
