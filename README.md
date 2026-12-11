@@ -15,6 +15,7 @@ A roomy, card-based home screen for Obsidian, built for phones:
 - **Google Keep imports.** The Keep importer stores labels as `Keep/Label/Traits`, and Yarn shows those as just `Traits` (`Traits/sub` for sub-labels). Its `Keep/Pinned` and `Keep/Color/…` tags become real Yarn pins and colours, and their chips are hidden. Your notes aren't changed. If you unpin or recolour one of these notes, Yarn saves your choice in the note's properties, and that overrides the Keep tag.
 - **Hidden placeholder titles.** Titles like "Untitled 3", or timestamp names that importers give title-less notes (e.g. `2026-11-09T07_08_55.452-05_00`), are hidden on cards. Plain dates like `2026-11-13` still show.
 - **Checklists and images in previews.** `- [ ]` tasks show as checkboxes, and the first image embedded in a note appears at the top of its card.
+- **Resonance theme.** Under Settings → Global theme, choose **Resonance** instead of **Basic**. Notes rest pressed into one white surface and rise out of it on soft coloured light when you hover them, or when you press and hold one on a phone. Weaves use the same look. Pick its colour of light under **Resonance palette** (Aura, Tide, Ember or Meadow).
 - **Replaces the landing page.** The board opens when Obsidian starts (you can turn this off in settings). Notes open in the same tab, so Back returns you to the board, and the board tries to restore your scroll position and search.
 
 ### On desktop (Windows, macOS, Linux)
@@ -59,7 +60,7 @@ A weave arranges the notes that one note links to. It is meant for a workspace n
 
 - **Open one.** Run **Yarn: Weave this note** from the command palette, or choose **Open as weave** in a note's file menu. On a phone the weave replaces the note and Back returns to it; on desktop it opens in a new tab.
 - **Scenes and the thread.** Each scene has a middle lane, the thread, that holds its beats in order. Drag a note to move it. On a touch screen, drag by the dotted grip on a card's left edge, or press and hold the card.
-- **Side lanes.** Drop a note left or right of a beat to tie it to that beat. It travels with the beat. Lanes can be added, removed and renamed under **Options**.
+- **Side lanes.** Drop a note left or right of a beat to tie it to that beat. It travels with the beat. Lanes can be added, removed and renamed under **Options**. The eye button at the top right hides the side lanes to save room on a phone, without removing their notes; a thread note with hidden side notes shows a small coloured tab on that edge. Each weave remembers whether its side lanes are hidden.
 - **Loose strip and basket.** Each scene has a strip for notes that belong to no particular beat. The basket at the top holds notes that are not placed yet.
 - **Reading.** Cards show the start of each note. Tap a card to read more, and use **Open note** on an opened card to go to the note.
 - **Looks.** Yarn, Indigo, Margin, Snap and Quiet, under **Options** or in settings.
@@ -131,6 +132,7 @@ If your vault syncs from a computer (Syncthing, Obsidian Sync with plugin syncin
 - **Long note indicator**: end long previews with "…" (the default), a fade, or nothing. Previews always stop at a whole line.
 - **Long label chips**: a label too long for its card fades out at the edge (the default) or ends in "…".
 - **+ button colour**: nine presets plus the theme accent, or any colour from the picker. The + sign switches between white and dark automatically so it stays readable.
+- **Global theme**: Basic (follows your Obsidian theme) or Resonance, with its palette and whether the search bar and + button fade after a few idle seconds.
 - **Weaves**: the look, the default lanes for new weaves, and where each scene keeps its loose strip.
 
 ## Development
