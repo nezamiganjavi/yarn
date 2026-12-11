@@ -78,6 +78,23 @@ const K = (s: string) => s.split(/\s+/).filter(Boolean).map((n) => "yw-" + n).jo
 const Q = (sel: string) => sel.replace(/\.(?=[a-zA-Z])/g, ".yw-");
 const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 
+const SIDES = "sides:hidden";
+const SVG = "http://www.w3.org/2000/svg";
+
+/** A plain line eye (open, or struck through when the lanes are hidden), drawn in currentColor. */
+function eyeIcon(off: boolean): SVGSVGElement {
+	const svg = document.createElementNS(SVG, "svg");
+	for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+	const paths = ["M2.1 12.3a1 1 0 0 1 0-.6C3.6 7.9 7.5 5 12 5s8.4 2.9 9.9 6.7a1 1 0 0 1 0 .6C20.4 16.1 16.5 19 12 19s-8.4-2.9-9.9-6.7Z", "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z"];
+	if (off) paths.push("M4 4l16 16");
+	for (const d of paths) {
+		const p = document.createElementNS(SVG, "path");
+		p.setAttribute("d", d);
+		svg.appendChild(p);
+	}
+	return svg;
+}
+
 function el<T extends keyof HTMLElementTagNameMap>(tag: T, cls?: string, parent?: HTMLElement | null, text?: string): HTMLElementTagNameMap[T] {
 	const e = document.createElement(tag);
 	if (cls) e.className = K(cls);
@@ -94,6 +111,7 @@ export class Weave {
 	private panel!: HTMLElement;
 	private laneList!: HTMLElement;
 	private undoBtn!: HTMLButtonElement;
+	private eyeBtn!: HTMLButtonElement;
 	private state: WeaveModel;
 	private drag: Drag | null = null;
 	private press: Press | null = null;
@@ -129,6 +147,7 @@ export class Weave {
 		this.undo = [];
 		this.render(false);
 		this.renderLanes();
+		this.syncEye();
 	}
 
 	/** Forget cached note text, e.g. after notes were edited. */
@@ -145,6 +164,20 @@ export class Weave {
 		else delete this.root.dataset.skin;
 		this.syncControls();
 		this.render(false);
+	}
+
+	/** Side lanes can be folded away for this weave (handy on a phone); their notes stay where they are. */
+	private get sidesHidden(): boolean {
+		return !!this.host.flags[SIDES];
+	}
+	private syncEye(): void {
+		const b = this.eyeBtn, hidden = this.sidesHidden;
+		b.hidden = !this.state.lanes.length;
+		b.replaceChildren(eyeIcon(hidden));
+		const label = hidden ? "Show side lanes" : "Hide side lanes";
+		b.setAttribute("aria-label", label);
+		b.title = label;
+		b.setAttribute("aria-pressed", String(hidden));
 	}
 
 	setBottomInset(px: number): void {
@@ -189,6 +222,15 @@ export class Weave {
 			this.state = prev;
 			this.changed();
 		});
+		this.eyeBtn = el("button", "btn eye", tools);
+		this.eyeBtn.addEventListener("click", () => {
+			const hide = !this.sidesHidden;
+			this.host.flags[SIDES] = hide;
+			this.host.saveUi();
+			this.syncEye();
+			this.render(true);
+			if (hide) this.toast("Side lanes hidden. Their notes are kept");
+		});
 		const optsBtn = el("button", "btn", tools, "Options");
 		optsBtn.dataset.role = "opts";
 		optsBtn.addEventListener("click", () => this.showPanel(this.panel.hasAttribute("hidden")));
@@ -197,6 +239,7 @@ export class Weave {
 		this.scroller = el("div", "scroller", wrap);
 		this.board = el("div", "board", this.scroller);
 		this.buildPanel(wrap);
+		this.syncEye();
 
 		const b = this.board;
 		b.addEventListener("pointerdown", (e) => this.onPointerDown(e), sig);
@@ -358,6 +401,7 @@ export class Weave {
 	private changed(): void {
 		this.render(true);
 		this.renderLanes();
+		this.syncEye();
 		this.host.save(this.state);
 	}
 
@@ -429,7 +473,9 @@ export class Weave {
 		const { state, board, drag } = this;
 		const ui = this.host.ui;
 		const before = animate && !this.reduced ? this.rects() : null;
-		const cols = [...state.lanes.filter((l) => l.side === "L"), { id: "thread", name: state.thread, side: "M" }, ...state.lanes.filter((l) => l.side === "R")];
+		const hide = this.sidesHidden;
+		const lanes = hide ? [] : state.lanes;
+		const cols = [...lanes.filter((l) => l.side === "L"), { id: "thread", name: state.thread, side: "M" }, ...lanes.filter((l) => l.side === "R")];
 		const mid = cols.findIndex((c) => c.side === "M");
 		board.className = K("board " + ui.density);
 		board.style.setProperty("--cols", cols.map((c) => (c.side === "M" ? "minmax(118px, 1.4fr)" : "minmax(84px, 1fr)")).join(" "));
@@ -483,7 +529,13 @@ export class Weave {
 					if (c.side === "M") {
 						const m = el("div", "cell mid", r);
 						m.dataset.lane = "thread";
-						m.appendChild(this.card(b.item, bi + 1));
+						const card = m.appendChild(this.card(b.item, bi + 1));
+						// with the side lanes hidden, a small mark on the edge says notes wait on that side
+						if (hide)
+							for (const side of ["L", "R"] as const) {
+								const n = state.lanes.filter((l) => l.side === side).reduce((k, l) => k + (b.sides[l.id] ?? []).length, 0);
+								if (n) el("span", "hid " + side, card).title = n + (n === 1 ? " hidden note" : " hidden notes");
+							}
 						return;
 					}
 					// an empty lane between a note and the thread carries the stitch across
