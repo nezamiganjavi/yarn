@@ -1812,8 +1812,24 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	box-shadow: var(--yg-well);
 }
 .yarn-root.yg .yarn-search:focus-within { box-shadow: var(--yg-well), 0 0 0 1.5px color-mix(in oklab, var(--yg-accent) 70%, transparent), 0 0 22px -2px color-mix(in oklab, var(--yg-g2) 60%, transparent); }
-.yarn-root.yg .yarn-icon-btn:hover { background: var(--yg-surface); box-shadow: var(--yg-raised); }
-.yarn-root.yg .yarn-icon-btn:active { background: var(--yg-ground); box-shadow: var(--yg-well); }
+/* The two controls at the end of the search well (layout, fullscreen) are one matched pair of small raised keys,
+   the same idea as the selected segment in the weave's Titles/Peek switch. Hover only where there is a real
+   pointer, so a tap on a phone does not leave one of them looking different from the other. */
+.yarn-root.yg .yarn-search { padding-right: 6px; gap: 6px; }
+.yarn-root.yg .yarn-icon-btn { width: 32px; height: 32px; color: var(--yg-ink-2); transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease, scale 260ms var(--yg-snap); }
+.yarn-root.yg .yarn-icon-btn svg { width: 16px; height: 16px; }
+.yarn-root.yg .yarn-layout-btn, .yarn-root.yg .yarn-chrome-btn { background: var(--yg-surface); box-shadow: var(--yg-raised); }
+.yarn-root.yg .yarn-search-clear { margin-right: -2px; color: var(--yg-ink-3); }
+@media (hover: hover) {
+	.yarn-root.yg .yarn-icon-btn:hover { background: var(--yg-surface); color: var(--yg-ink); }
+	.yarn-root.yg .yarn-search-clear:hover { background: var(--yg-sunk); }
+}
+.yarn-root.yg .yarn-icon-btn:active { transform: none; scale: .94; background: var(--yg-ground); box-shadow: var(--yg-well); color: var(--yg-accent); }
+.yarn-root.yg .yarn-search-clear:active { box-shadow: none; background: var(--yg-sunk); }
+/* Fullscreen: the header grows by the status-bar inset, and the header floats over the list in this theme,
+   so the list has to start lower by the same amount or the first section label hides under it. */
+body.yarn-chrome-hidden .yarn-root.yg .yarn-scroller { padding-top: calc(64px + var(--yarn-safe-top, 0px)); }
+body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc(78px + var(--yarn-safe-top, 0px)); }
 
 .yarn-root.yg .yarn-section-label {
 	display: block; margin: 0; padding: 6px 4px 9px; border-radius: 0; background: none; box-shadow: none;
