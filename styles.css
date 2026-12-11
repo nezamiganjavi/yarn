@@ -1090,6 +1090,10 @@ body.yarn-chrome-hidden .yarn-root .yarn-header {
 .yw-root .yw-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .yw-root .yw-btn:disabled { opacity: .45; cursor: default; }
 .yw-root .yw-btn.yw-small { padding: 4px 10px; font-size: 12.5px; }
+/* hide / show side lanes: an icon-only button that keeps its quiet look either way; the icon itself carries the state */
+.yw-root .yw-btn.yw-eye { display: inline-flex; align-items: center; justify-content: center; padding: 6px 9px; color: var(--muted); }
+.yw-root .yw-btn.yw-eye svg { display: block; width: 16px; height: 16px; }
+.yw-root .yw-btn.yw-eye[aria-pressed="true"] { background: var(--sunk); border-color: var(--line); color: var(--accent); }
 .yw-root .yw-wrap { flex: 1; min-height: 0; display: flex; }
 .yw-root .yw-scroller { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding-block: 12px 96px; background: var(--ground-image); padding-left: 12px; padding-right: 12px; }
 .yw-root .yw-board { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
@@ -1136,6 +1140,10 @@ body.yarn-chrome-hidden .yarn-root .yarn-header {
 .yw-root .yw-cell.yw-mid .yw-card { padding-top: 11px; padding-bottom: 11px; }
 .yw-root .yw-cell.yw-mid .yw-card .yw-t { font-size: calc(14.5px * var(--title-scale)); padding-right: 20px; }
 .yw-root .yw-num { position: absolute; top: -8px; right: -8px; min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 5px; border-radius: 11px; background: var(--thread); color: var(--on-thread); font-size: 11.5px; font-weight: 700; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 3px var(--sunk); font-family: var(--font); }
+/* with the side lanes hidden, a short tab on a thread note's edge marks notes waiting on that side */
+.yw-root .yw-hid { position: absolute; top: 50%; width: 4px; height: 16px; margin-top: -8px; border-radius: 2px; pointer-events: none; }
+.yw-root .yw-hid.yw-L { left: -3px; background: var(--left-line); }
+.yw-root .yw-hid.yw-R { right: -3px; background: var(--right-line); }
 .yw-root .yw-cell.yw-L .yw-card { background-color: var(--left-bg); border-color: var(--left-line); }
 .yw-root .yw-cell.yw-R .yw-card { background-color: var(--right-bg); border-color: var(--right-line); }
 .yw-root .yw-cell.yw-side.yw-has > .yw-card:first-child::after, .yw-root .yw-cell.yw-bridge::after { content: ""; position: absolute; top: 17px; border-top: 2px var(--stitch) var(--thread); }
