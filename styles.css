@@ -605,6 +605,16 @@ body.yarn-chrome-hidden .yarn-root .yarn-header {
 	padding-top: calc(10px + var(--yarn-safe-top, 0px));
 }
 
+body.yarn-chrome-hidden .workspace-leaf-content[data-type="yarn-weave"] > .view-header {
+	display: none;
+}
+
+/* The weave's own bar takes the header's place; a transparent top border keeps the
+   status-bar inset clear whatever padding the weave's look gives the bar. */
+body.yarn-chrome-hidden .yw-root .yw-bar {
+	border-top: var(--yarn-safe-top, 0px) solid transparent;
+}
+
 /* ---------- desktop & tablets ---------- */
 
 .yarn-root.is-wide .yarn-columns {

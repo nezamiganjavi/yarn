@@ -29,6 +29,9 @@ export interface WeaveHost {
 	flags: Record<string, boolean>;
 	saveUi(): void;
 	isDark(): boolean;
+	/** Optional: hide/show the surrounding app UI (Obsidian's header and bottom bar), shared with the board. */
+	chromeHidden?: boolean;
+	setChromeHidden?(hidden: boolean): void;
 }
 
 export const WEAVE_SKINS: Array<{ id: string; name: string; sw: string[] }> = [
@@ -96,6 +99,21 @@ function eyeIcon(off: boolean): SVGSVGElement {
 	return svg;
 }
 
+/** Lucide's maximize-2 / minimize-2 (the board's fullscreen icons), drawn like the eye. */
+function fullIcon(on: boolean): SVGSVGElement {
+	const svg = document.createElementNS(SVG, "svg");
+	for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+	const paths = on
+		? ["M4 14h6v6", "M20 10h-6V4", "M14 10l7-7", "M3 21l7-7"]
+		: ["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"];
+	for (const d of paths) {
+		const p = document.createElementNS(SVG, "path");
+		p.setAttribute("d", d);
+		svg.appendChild(p);
+	}
+	return svg;
+}
+
 function el<T extends keyof HTMLElementTagNameMap>(tag: T, cls?: string, parent?: HTMLElement | null, text?: string): HTMLElementTagNameMap[T] {
 	const e = document.createElement(tag);
 	if (cls) e.className = K(cls);
@@ -113,6 +131,7 @@ export class Weave {
 	private laneList!: HTMLElement;
 	private undoBtn!: HTMLButtonElement;
 	private eyeBtn!: HTMLButtonElement;
+	private fullBtn: HTMLButtonElement | null = null;
 	private state: WeaveModel;
 	private drag: Drag | null = null;
 	private press: Press | null = null;
@@ -181,6 +200,17 @@ export class Weave {
 		b.setAttribute("aria-pressed", String(hidden));
 	}
 
+	/** Show the fullscreen button in step with the shared setting (it may be changed from the board). */
+	syncFull(): void {
+		const b = this.fullBtn;
+		if (!b) return;
+		const on = !!this.host.chromeHidden;
+		b.replaceChildren(fullIcon(on));
+		const label = on ? "Show Obsidian toolbars" : "Hide Obsidian toolbars";
+		b.setAttribute("aria-label", label);
+		b.title = label;
+	}
+
 	setBottomInset(px: number): void {
 		this.root.style.setProperty("--yw-inset", px + "px");
 	}
@@ -235,6 +265,14 @@ export class Weave {
 		const optsBtn = el("button", "btn", tools, "Options");
 		optsBtn.dataset.role = "opts";
 		optsBtn.addEventListener("click", () => this.showPanel(this.panel.hasAttribute("hidden")));
+		if (this.host.setChromeHidden) {
+			const fb = (this.fullBtn = el("button", "btn eye full", tools));
+			fb.addEventListener("click", () => {
+				this.host.setChromeHidden!(!this.host.chromeHidden);
+				this.syncFull();
+			});
+			this.syncFull();
+		}
 
 		const wrap = el("div", "wrap", this.root);
 		this.scroller = el("div", "scroller", wrap);

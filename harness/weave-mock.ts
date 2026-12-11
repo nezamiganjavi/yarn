@@ -62,6 +62,12 @@ const host: WeaveHost = {
 	flags: {},
 	saveUi: () => log("ui saved"),
 	isDark: () => dark,
+	chromeHidden: false,
+	setChromeHidden(hidden) {
+		host.chromeHidden = hidden;
+		document.body.classList.toggle("yarn-chrome-hidden", hidden);
+		log("toolbars " + (hidden ? "hidden" : "shown"));
+	},
 };
 
 const first = read();

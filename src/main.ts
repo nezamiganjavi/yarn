@@ -280,15 +280,31 @@ export default class YarnPlugin extends Plugin {
 		document.body.classList.remove(CHROME_CLASS, "yarn-system-font");
 	}
 
-	/** Hide Obsidian's header and bottom bar only while a Yarn board is the active tab. */
+	/** Hide Obsidian's header and bottom bar only while a Yarn board or a weave is the active tab. */
 	updateChrome(): void {
-		const active = this.app.workspace.getActiveViewOfType(YarnView);
+		const ws = this.app.workspace;
+		const active = ws.getActiveViewOfType(YarnView) ?? ws.getActiveViewOfType(WeaveView);
 		const hide = !!active && this.settings.hideChrome;
 		document.body.classList.toggle(CHROME_CLASS, hide);
 		document.body.classList.toggle("yarn-system-font", this.settings.cardFont === "system");
 		this.reclaimTopSpace(hide ? active : null);
-		this.forEachView((v) => v.board?.updateInsets());
+		this.forEachView((v) => {
+			v.board?.updateInsets();
+			v.board?.updateChromeBtn();
+		});
+		this.forEachWeave((v) => {
+			v.weave?.setBottomInset(this.bottomInset());
+			v.weave?.syncFull();
+		});
 		this.applyTheme();
+	}
+
+	/** The fullscreen button on the board and on weaves: one shared setting. */
+	setChromeHidden(hidden: boolean): void {
+		this.settings.hideChrome = hidden;
+		if (!Platform.isMobile) this.toggleSidebars(hidden);
+		void this.saveSettings();
+		this.updateChrome();
 	}
 
 	get resonant(): boolean {
@@ -333,7 +349,7 @@ export default class YarnPlugin extends Plugin {
 	 * the board's ancestors (restored as soon as the toolbars come back), then add
 	 * back just the phone's status-bar inset ourselves.
 	 */
-	private reclaimTopSpace(view: YarnView | null): void {
+	private reclaimTopSpace(view: ItemView | null): void {
 		for (const r of this.reclaimed) {
 			r.el.style.paddingTop = r.padding;
 			r.el.style.marginTop = r.margin;
@@ -845,12 +861,7 @@ class YarnView extends ItemView {
 			get chromeHidden() {
 				return p.settings.hideChrome;
 			},
-			setChromeHidden: (hidden) => {
-				p.settings.hideChrome = hidden;
-				if (!Platform.isMobile) p.toggleSidebars(hidden);
-				void p.saveSettings();
-				p.updateChrome();
-			},
+			setChromeHidden: (hidden) => p.setChromeHidden(hidden),
 			bottomInset: () => p.bottomInset(),
 			index: p.searchIndex,
 			setLayout: (layout) => {
@@ -944,6 +955,7 @@ class WeaveView extends ItemView {
 		this.weave?.destroy();
 		this.weave = null;
 		this.syncTheme();
+		this.plugin.updateChrome();
 	}
 
 	private feel: (() => void) | null = null;
@@ -1012,12 +1024,16 @@ class WeaveView extends ItemView {
 				p.applyTheme(); // the look may have been switched from the weave's own Options
 			},
 			isDark: () => document.body.classList.contains("theme-dark"),
+			get chromeHidden() {
+				return p.settings.hideChrome;
+			},
+			setChromeHidden: (hidden) => p.setChromeHidden(hidden),
 		};
 		this.weave?.destroy();
 		this.contentEl.empty();
 		this.weave = new Weave(this.contentEl, host, model);
-		this.weave.setBottomInset(p.bottomInset());
 		this.syncTheme();
+		p.updateChrome(); // also sets the bottom inset
 		if (dirty) this.queueSave(model);
 		// refresh the tab title
 		(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
@@ -1188,7 +1204,7 @@ class YarnSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Hide Obsidian toolbars")
-			.setDesc("While the board is open, hide Obsidian's top header and bottom bar. You can also toggle this from the button in the search bar.")
+			.setDesc("While the board or a weave is open, hide Obsidian's top header and bottom bar. You can also toggle this from the button in the board's search bar or at the end of a weave's buttons.")
 			.addToggle((t) =>
 				t.setValue(s.hideChrome).onChange(async (v) => {
 					s.hideChrome = v;
