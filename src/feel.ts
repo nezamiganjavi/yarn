@@ -405,8 +405,8 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 
 /**
  * A note opening out of the board. Obsidian swaps the board for the editor in the same pane, so the motion is a
- * sheet of the surface laid over that pane: it grows from the card (or spreads from the + button), holds while
- * the editor arrives underneath, then clears.
+ * sheet of the surface laid over that pane: it grows from the card (or spreads from the + button) and fades as it
+ * goes, never covering the editor once it has arrived.
  */
 export function openFrom(from: HTMLElement, kind: "card" | "new"): void {
 	const scope = from.closest<HTMLElement>(".yarn-root.yg");
@@ -420,25 +420,26 @@ export function openFrom(from: HTMLElement, kind: "card" | "new"): void {
 	document.body.appendChild(veil);
 	const FLOW = "cubic-bezier(.22,.82,.2,1)";
 	const top = r.top - p.top, left = r.left - p.left, right = p.right - r.right, bottom = p.bottom - r.bottom;
+	// One short motion that never holds the note back: the sheet grows out of the card (or the + button) while it
+	// fades, so the note underneath shows through from the first frames instead of waiting behind a blank surface.
 	let grow: Animation;
 	if (kind === "card") {
 		grow = veil.animate(
-			[{ clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round ${getComputedStyle(from).borderRadius})`, opacity: 0.4 }, { opacity: 1, offset: 0.35 }, { clipPath: "inset(0px 0px 0px 0px round 0px)", opacity: 1 }],
-			{ duration: 320, easing: FLOW, fill: "forwards" },
+			[
+				{ clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round ${getComputedStyle(from).borderRadius})`, opacity: 0.55 },
+				{ opacity: 0.75, offset: 0.3 },
+				{ clipPath: "inset(0px 0px 0px 0px round 0px)", opacity: 0 },
+			],
+			{ duration: 280, easing: FLOW, fill: "forwards" },
 		);
 	} else {
 		const cx = left + r.width / 2, cy = top + r.height / 2;
 		const far = Math.hypot(Math.max(cx, p.width - cx), Math.max(cy, p.height - cy)) + 8;
-		grow = veil.animate([{ clipPath: `circle(${r.width / 2}px at ${cx}px ${cy}px)` }, { clipPath: `circle(${far}px at ${cx}px ${cy}px)` }], { duration: 360, easing: FLOW, fill: "forwards" });
+		grow = veil.animate(
+			[{ clipPath: `circle(${r.width / 2}px at ${cx}px ${cy}px)`, opacity: 0.75 }, { opacity: 0.75, offset: 0.3 }, { clipPath: `circle(${far}px at ${cx}px ${cy}px)`, opacity: 0 }],
+			{ duration: 300, easing: FLOW, fill: "forwards" },
+		);
 	}
-	const clear = () => veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-out", fill: "forwards" }).finished.then(() => veil.remove(), () => veil.remove());
-	// Clear as soon as the note has taken the board's place (the board leaves the page, then one frame for the
-	// editor to paint), rather than after a fixed wait; give up waiting after 700ms.
-	const until = performance.now() + 700;
-	const settle = (gone: number) => {
-		if (performance.now() > until || gone > 1) return clear();
-		requestAnimationFrame(() => settle(scope.isConnected ? 0 : gone + 1));
-	};
-	void grow.finished.then(() => settle(0), () => veil.remove());
+	void grow.finished.then(() => veil.remove(), () => veil.remove());
 	window.setTimeout(() => veil.remove(), 2000);
 }
