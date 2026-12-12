@@ -1,6 +1,7 @@
 // Browser harness for the weave board: a mock note with links, run through the same
 // seed / parse / reconcile / save path as in Obsidian. Not shipped in the plugin.
 import { Weave, WeaveHost, WeaveUi } from "../src/weave";
+import { attachFeel } from "../src/feel";
 import { extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, WeaveModel } from "../src/weavemodel";
 
 const BODIES: Record<string, string> = {
@@ -88,4 +89,11 @@ Object.assign(window, {
 		weave.restyle();
 	},
 });
+// ?skin=resonance: give it the palette scope and motion layer, as WeaveView.syncTheme does in Obsidian.
+if (ui.skin === "resonance") {
+	const app = document.getElementById("app") as HTMLElement;
+	const yw = app.querySelector<HTMLElement>(".yw-root");
+	if (yw) { yw.classList.add("yg-scope"); yw.dataset.yp = params.get("yp") ?? "aura"; }
+	attachFeel(app, { restAfter: () => 0 });
+}
 document.body.dataset.ready = "1";

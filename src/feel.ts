@@ -3,7 +3,8 @@
 // Pure event delegation on a root element, so Board and Weave need no changes to use it.
 
 const RIPPLE_HOSTS = ".yarn-card, .yarn-fab, .yarn-icon-btn, .yarn-suggest-chip, .yarn-sheet-action, .yw-btn, .yw-seg button, .yw-open, .yw-add-scene";
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+const reduced = () => !!reducedQuery?.matches;
 
 export interface FeelOptions {
 	/** Fade the search pill and + button away after this many ms without input (0 = never). */
@@ -14,6 +15,27 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	const ac = new AbortController();
 	const sig = { signal: ac.signal, passive: true } as AddEventListenerOptions;
 
+	// A finger that lands on the board is as likely to start a scroll as a press. The ripple and the press wave
+	// wait until the touch is clearly a press (it lifts, or it stays put for a moment) so that scrolling never
+	// sets them off; a mouse press plays them at once.
+	const whenPressed = (e: PointerEvent, play: (lifted: boolean) => void) => {
+		if (e.pointerType === "mouse") return play(false);
+		const x = e.clientX, y = e.clientY;
+		const ok = new AbortController();
+		const done = (go: boolean, lifted = false) => {
+			if (ok.signal.aborted) return;
+			ok.abort();
+			window.clearTimeout(timer);
+			if (go) play(lifted);
+		};
+		const timer = window.setTimeout(() => done(true), 110);
+		const o = { signal: ok.signal, passive: true };
+		window.addEventListener("pointerup", () => done(true, true), o);
+		window.addEventListener("pointercancel", () => done(false), o);
+		window.addEventListener("pointermove", (m) => Math.hypot(m.clientX - x, m.clientY - y) > 10 && done(false), o);
+		ac.signal.addEventListener("abort", () => done(false));
+	};
+
 	// ---- ripple: a soft ring of ink from where you touched ----
 	root.addEventListener(
 		"pointerdown",
@@ -23,63 +45,95 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 			if (t.closest(".yarn-card-tool, .yarn-tag")) return;
 			const host = t.closest<HTMLElement>(RIPPLE_HOSTS);
 			if (!host || !root.contains(host)) return;
-			const r = host.getBoundingClientRect();
-			const x = e.clientX - r.left, y = e.clientY - r.top;
-			const size = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
-			const s = document.createElement("span");
-			s.className = "yg-ripple";
-			s.style.cssText = `left:${x}px;top:${y}px;width:${size}px;height:${size}px`;
-			host.appendChild(s);
-			const big = r.width > 120;
-			const grow = s.animate(
-				[{ transform: "translate(-50%,-50%) scale(0)", opacity: big ? 0.085 : 0.16 }, { transform: "translate(-50%,-50%) scale(1)", opacity: big ? 0.05 : 0.1 }],
-				{ duration: big ? 620 : 420, easing: "cubic-bezier(.2,.7,.2,1)", fill: "forwards" },
-			);
-			let released = false;
-			const release = () => {
-				if (released) return;
-				released = true;
-				void grow.finished.catch(() => 0).then(() => {
-					s.animate([{ opacity: big ? 0.05 : 0.1 }, { opacity: 0 }], { duration: 380, easing: "ease-out", fill: "forwards" }).finished.then(() => s.remove(), () => s.remove());
-				});
-			};
-			window.addEventListener("pointerup", release, { once: true, signal: ac.signal });
-			window.addEventListener("pointercancel", release, { once: true, signal: ac.signal });
-			window.setTimeout(release, 1500);
+			const cx = e.clientX, cy = e.clientY;
+			whenPressed(e, (lifted) => ripple(host, cx, cy, lifted));
 		},
 		sig,
 	);
+	const ripple = (host: HTMLElement, cx: number, cy: number, lifted: boolean) => {
+		const r = host.getBoundingClientRect();
+		const x = cx - r.left, y = cy - r.top;
+		const size = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
+		const s = document.createElement("span");
+		s.className = "yg-ripple";
+		s.style.cssText = `left:${x}px;top:${y}px;width:${size}px;height:${size}px`;
+		host.appendChild(s);
+		const big = r.width > 120;
+		const grow = s.animate(
+			[{ transform: "translate(-50%,-50%) scale(0)", opacity: big ? 0.085 : 0.16 }, { transform: "translate(-50%,-50%) scale(1)", opacity: big ? 0.05 : 0.1 }],
+			{ duration: big ? 620 : 420, easing: "cubic-bezier(.2,.7,.2,1)", fill: "forwards" },
+		);
+		let released = false;
+		const release = () => {
+			if (released) return;
+			released = true;
+			void grow.finished.catch(() => 0).then(() => {
+				s.animate([{ opacity: big ? 0.05 : 0.1 }, { opacity: 0 }], { duration: 380, easing: "ease-out", fill: "forwards" }).finished.then(() => s.remove(), () => s.remove());
+			});
+		};
+		// A quick tap has already lifted by the time its ripple starts; then the ripple simply runs through.
+		if (lifted) release();
+		window.addEventListener("pointerup", release, { once: true, signal: ac.signal });
+		window.addEventListener("pointercancel", release, { once: true, signal: ac.signal });
+		window.setTimeout(release, 1500);
+	};
 
 	// ---- field: the surface swells toward the pointer, and a press sends a wave through it ----
+	// Only while the pointer is over this board. The cards and their positions are read once and kept until the
+	// board changes, scrolls or resizes (or a quarter second passes), so a moving pointer costs one pass of
+	// arithmetic per frame and never forces a layout; only notes whose lift actually changes are written to.
 	const CARDS = ".yarn-column .yarn-card";
-	const fieldRoots = () => (root.matches(".yarn-root.yg") ? [root] : Array.from(root.querySelectorAll<HTMLElement>(".yarn-root.yg")));
-	let raf = 0, px = -1e4, py = -1e4, lit: HTMLElement[] = [];
+	const fieldRoot = (): HTMLElement | null => (root.matches(".yarn-root.yg") ? root : root.querySelector<HTMLElement>(".yarn-root.yg"));
+	let raf = 0, px = -1e4, py = -1e4;
+	let cards: HTMLElement[] = [], rects: DOMRect[] = [], readAt = -1e9;
+	const lifted = new Map<HTMLElement, string>();
+	const stale = () => (readAt = -1e9);
+	const read = (fr: HTMLElement) => {
+		if (performance.now() - readAt < 250) return;
+		cards = Array.from(fr.querySelectorAll<HTMLElement>(CARDS));
+		rects = cards.map((c) => c.getBoundingClientRect());
+		readAt = performance.now();
+	};
+	const setLift = (c: HTMLElement, v: string | null) => {
+		if (v === null) {
+			if (!lifted.has(c)) return;
+			lifted.delete(c);
+			c.style.removeProperty("--l");
+			c.style.removeProperty("--lt");
+			return;
+		}
+		if (lifted.get(c) === v) return;
+		lifted.set(c, v);
+		c.style.setProperty("--l", v);
+		c.style.setProperty("--lt", v);
+	};
 	const R = 90;
 	const paint = () => {
 		raf = 0;
-		const next: HTMLElement[] = [];
-		for (const fr of fieldRoots()) {
-			if (!fr.offsetParent && fr !== root) continue;
-			fr.classList.add("has-field");
-			fr.querySelectorAll<HTMLElement>(CARDS).forEach((c) => {
-				const r = c.getBoundingClientRect();
-				if (r.bottom < py - R || r.top > py + R || r.right < px - R || r.left > px + R) return;
-				const dx = Math.max(r.left - px, 0, px - r.right), dy = Math.max(r.top - py, 0, py - r.bottom);
-				const t = Math.max(0, 1 - Math.hypot(dx, dy) / R);
-				if (t <= 0) return;
-				c.style.setProperty("--l", (t * t * t * (t * (6 * t - 15) + 10)).toFixed(3));
-				next.push(c);
-			});
+		const fr = fieldRoot();
+		if (!fr || px < -1e3) return;
+		fr.classList.add("has-field");
+		read(fr);
+		const next = new Set<HTMLElement>();
+		for (let i = 0; i < cards.length; i++) {
+			const r = rects[i];
+			// Measured before the note rose; a lifted note sits up to 5px higher, which the field ignores.
+			if (r.bottom < py - R || r.top > py + R || r.right < px - R || r.left > px + R) continue;
+			const dx = Math.max(r.left - px, 0, px - r.right), dy = Math.max(r.top - py, 0, py - r.bottom);
+			const t = Math.max(0, 1 - Math.hypot(dx, dy) / R);
+			if (t <= 0.02) continue;
+			const c = cards[i];
+			// In steps of 1/25: the note's own transition smooths them, and most frames then change nothing.
+			setLift(c, String(Math.round(t * t * t * (t * (6 * t - 15) + 10) * 25) / 25));
+			next.add(c);
 		}
-		for (const c of lit) if (!next.includes(c)) c.style.removeProperty("--l");
-		lit = next;
+		for (const c of Array.from(lifted.keys())) if (!next.has(c)) setLift(c, null);
 	};
 	const clear = () => {
 		px = py = -1e4;
-		for (const c of lit) c.style.removeProperty("--l");
-		lit = [];
+		for (const c of Array.from(lifted.keys())) setLift(c, null);
 	};
-	window.addEventListener(
+	root.addEventListener(
 		"pointermove",
 		(e) => {
 			if (e.pointerType !== "mouse" || reduced()) return;
@@ -88,8 +142,24 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 		},
 		sig,
 	);
-	document.addEventListener("pointerleave", clear, sig);
-	root.addEventListener("scroll", () => { if (px > -1e4 && !raf) raf = requestAnimationFrame(paint); }, { ...sig, capture: true });
+	root.addEventListener("pointerleave", clear, sig);
+	window.addEventListener("resize", stale, sig);
+	// While the board scrolls the field rests (the notes sliding under a still pointer settle back into the
+	// surface); it picks up again with the next movement of the pointer.
+	let scrollingUntil = 0, scrollEnd = 0;
+	root.addEventListener(
+		"scroll",
+		() => {
+			stale();
+			scrollingUntil = performance.now() + 200;
+			if (lifted.size) { const x = px, y = py; clear(); px = x; py = y; }
+			// Once the scroll settles, the note now under the still pointer rises (its glow comes on with :hover
+			// either way, and a glowing note must not stay pressed in).
+			window.clearTimeout(scrollEnd);
+			scrollEnd = window.setTimeout(() => { if (px > -1e3 && !raf) raf = requestAnimationFrame(paint); }, 220);
+		},
+		{ ...sig, capture: true },
+	);
 	root.addEventListener(
 		"pointerdown",
 		(e) => {
@@ -97,22 +167,27 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 			const src = (e.target as HTMLElement).closest<HTMLElement>(".yarn-column .yarn-card, .yarn-fab");
 			const fr = src?.closest<HTMLElement>(".yarn-root.yg");
 			if (!src || !fr) return;
-			const x = e.clientX, y = e.clientY, W = 520;
-			fr.querySelectorAll<HTMLElement>(".yarn-column .yarn-card").forEach((c) => {
-				if (c === src) return;
-				const r = c.getBoundingClientRect();
-				if (r.bottom < 0 || r.top > innerHeight) return;
-				const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
-				if (d > W) return;
-				const k = 1 - d / W;
-				c.animate(
-					[{ translate: "0 0" }, { translate: `0 ${(2.2 * k).toFixed(2)}px`, offset: 0.3 }, { translate: `0 ${(-1.6 * k).toFixed(2)}px`, offset: 0.62 }, { translate: "0 0" }],
-					{ duration: 620, delay: d * 0.55, easing: "cubic-bezier(.3,.6,.3,1)" },
-				);
-			});
+			const x = e.clientX, y = e.clientY;
+			whenPressed(e, () => pressWave(fr, src, x, y));
 		},
 		sig,
 	);
+	const pressWave = (fr: HTMLElement, src: HTMLElement, x: number, y: number) => {
+		const W = 520;
+		read(fr);
+		const h = window.innerHeight;
+		for (let i = 0; i < cards.length; i++) {
+			const c = cards[i], r = rects[i];
+			if (c === src || r.bottom < 0 || r.top > h) continue;
+			const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+			if (d > W) continue;
+			const k = 1 - d / W;
+			c.animate(
+				[{ translate: "0 0" }, { translate: `0 ${(2.2 * k).toFixed(2)}px`, offset: 0.3 }, { translate: `0 ${(-1.6 * k).toFixed(2)}px`, offset: 0.62 }, { translate: "0 0" }],
+				{ duration: 620, delay: d * 0.55, easing: "cubic-bezier(.3,.6,.3,1)", composite: "add" },
+			);
+		}
+	};
 
 	// ---- entrance: each batch of cards settles in one after another ----
 	let n = 0, burst = 0;
@@ -125,6 +200,8 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 			const c = (e.target as HTMLElement).closest<HTMLElement>(".yarn-column .yarn-card, .yw-card");
 			if (c === over) return;
 			over = c;
+			// Notes sliding under a still pointer while the board scrolls are not being touched: no ring for them.
+			if (performance.now() < scrollingUntil) return;
 			if (!c || reduced() || root.querySelector(".yw-is-dragging, .yw-ghost") || !c.closest(".yg, [data-skin='resonance']")) return;
 			const cs = getComputedStyle(c);
 			const ring = cs.getPropertyValue("--tint").trim() || cs.getPropertyValue("--yg-accent").trim() || "currentColor";
@@ -139,8 +216,11 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	const noteHeld = (e: Event) => (heldId = (e.target as HTMLElement).closest<HTMLElement>(".yarn-column .yarn-card")?.dataset.id ?? heldId);
 	root.addEventListener("pointerdown", noteHeld, sig);
 	root.addEventListener("contextmenu", noteHeld, { signal: ac.signal, capture: true });
+	let sheetWasOpen = false;
 	const syncHeld = () => {
 		const open = !!root.querySelector(".yarn-sheet-overlay");
+		if (open === sheetWasOpen && !open) return;
+		sheetWasOpen = open;
 		root.querySelectorAll<HTMLElement>(".yarn-column .yarn-card").forEach((c) => c.classList.toggle("yg-held", open && !!heldId && c.dataset.id === heldId));
 	};
 	// Guard: a stray pointer event at exactly (0,0) during a Weave drag would throw the carried note into the corner.
@@ -252,6 +332,7 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	};
 	const ghostMo = new MutationObserver((ms) => ms.forEach((m) => level(m.target as HTMLElement)));
 	const mo = new MutationObserver((muts) => {
+		stale();
 		syncHeld();
 		for (const m of muts)
 			m.addedNodes.forEach((node) => {
@@ -271,13 +352,18 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	mo.observe(root, { childList: true, subtree: true });
 
 	// ---- rest: when you stop, the chrome leaves; the notes stay ----
-	let restTimer = 0;
+	let restTimer = 0, wokeAt = 0;
 	const board = () => (root.classList.contains("yarn-root") ? root : root.querySelector<HTMLElement>(".yarn-root"));
 	const wake = () => {
+		const ms = opts.restAfter();
+		if (!ms && !wokeAt) return;
+		// A moving pointer sends dozens of these a second; while the chrome is awake, once every 200ms is plenty.
+		const now = performance.now();
 		const b = board();
+		if (b && now - wokeAt < 200 && !b.classList.contains("is-resting")) return;
+		wokeAt = now;
 		b?.classList.remove("is-resting");
 		window.clearTimeout(restTimer);
-		const ms = opts.restAfter();
 		if (!ms || !b) return;
 		restTimer = window.setTimeout(() => {
 			const busy = b.querySelector(".yarn-search:focus-within, .yarn-sheet-overlay, .yarn-fab:hover, .yarn-search:hover") || (b.querySelector<HTMLInputElement>(".yarn-search-input")?.value ?? "") !== "";
@@ -312,6 +398,7 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 		mo.disconnect();
 		ghostMo.disconnect();
 		window.clearTimeout(restTimer);
+		window.clearTimeout(scrollEnd);
 		cancelAnimationFrame(raf);
 	};
 }
@@ -337,14 +424,21 @@ export function openFrom(from: HTMLElement, kind: "card" | "new"): void {
 	if (kind === "card") {
 		grow = veil.animate(
 			[{ clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round ${getComputedStyle(from).borderRadius})`, opacity: 0.4 }, { opacity: 1, offset: 0.35 }, { clipPath: "inset(0px 0px 0px 0px round 0px)", opacity: 1 }],
-			{ duration: 420, easing: FLOW, fill: "forwards" },
+			{ duration: 320, easing: FLOW, fill: "forwards" },
 		);
 	} else {
 		const cx = left + r.width / 2, cy = top + r.height / 2;
 		const far = Math.hypot(Math.max(cx, p.width - cx), Math.max(cy, p.height - cy)) + 8;
-		grow = veil.animate([{ clipPath: `circle(${r.width / 2}px at ${cx}px ${cy}px)` }, { clipPath: `circle(${far}px at ${cx}px ${cy}px)` }], { duration: 480, easing: FLOW, fill: "forwards" });
+		grow = veil.animate([{ clipPath: `circle(${r.width / 2}px at ${cx}px ${cy}px)` }, { clipPath: `circle(${far}px at ${cx}px ${cy}px)` }], { duration: 360, easing: FLOW, fill: "forwards" });
 	}
-	const clear = () => veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-out", fill: "forwards" }).finished.then(() => veil.remove(), () => veil.remove());
-	void grow.finished.then(() => window.setTimeout(clear, 60), () => veil.remove());
+	const clear = () => veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-out", fill: "forwards" }).finished.then(() => veil.remove(), () => veil.remove());
+	// Clear as soon as the note has taken the board's place (the board leaves the page, then one frame for the
+	// editor to paint), rather than after a fixed wait; give up waiting after 700ms.
+	const until = performance.now() + 700;
+	const settle = (gone: number) => {
+		if (performance.now() > until || gone > 1) return clear();
+		requestAnimationFrame(() => settle(scope.isConnected ? 0 : gone + 1));
+	};
+	void grow.finished.then(() => settle(0), () => veil.remove());
 	window.setTimeout(() => veil.remove(), 2000);
 }

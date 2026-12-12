@@ -1,6 +1,7 @@
 // Browser harness: mounts the real Board with a mock vault so the UI can be
 // screenshotted without Obsidian. Not shipped in the plugin.
 import { Board, BoardHost, NoteRef, NoteStyle } from "../src/board";
+import { attachFeel } from "../src/feel";
 
 const ICONS: Record<string, string> = {
 	search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
@@ -115,6 +116,13 @@ const root = document.getElementById("app") as HTMLElement;
 if (params.get("hidden")) root.style.display = "none";
 let board = new Board(root, host);
 (window as any).board = board;
+// ?res=aura|tide|ember|meadow puts the Resonance theme on, the way YarnView.syncTheme does in Obsidian.
+const res = params.get("res");
+if (res) {
+	root.classList.add("yg-scope", "yg");
+	root.dataset.yp = res;
+	(window as any).unfeel = attachFeel(root, { restAfter: () => Number(params.get("rest") ?? 0) });
+}
 (window as any).remount = () => {
 	board.destroy();
 	board = new Board(root, host);

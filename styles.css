@@ -1498,8 +1498,8 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	border: 0;
 	
 	box-shadow: var(--yg-raised);
-	animation: yg-in 460ms var(--yg-flow) both;
-	animation-delay: calc(var(--yg-i, 0) * 24ms);
+	animation: yg-in 380ms var(--yg-flow) both;
+	animation-delay: calc(var(--yg-i, 0) * 18ms);
 }
 .yarn-root.yg .yarn-card.is-settled { animation: none; }
 @keyframes yg-in {
@@ -1838,62 +1838,63 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 	color: var(--yg-ink-3);
 }
 
-/* notes: the surface, raised */
+/* notes: the surface, raised. --l is how far a note is raised (0 pressed into the surface, 1 floating above it)
+   and --g how much light it gives off beneath. */
 .yarn-root.yg .yarn-card, .yw-root.yw-root[data-skin="resonance"] .yw-card {
 	--l: 0;
 	-webkit-backdrop-filter: none; backdrop-filter: none;
-	box-shadow: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) calc(38% - 38% * var(--l)), transparent), 1px 1px 0 color-mix(in oklab, var(--yg-well-b) calc(55% - 55% * var(--l)), transparent), -1px -1px 1px color-mix(in oklab, var(--yg-lip) calc(15% - 15% * var(--l)), transparent),
-		inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) calc(45% - 45% * var(--l)), transparent), inset 8px 8px 20px -6px color-mix(in oklab, var(--yg-well-a) calc(100% - 100% * var(--l)), transparent), inset -7px -7px 18px -6px color-mix(in oklab, var(--yg-well-b) calc(100% - 100% * var(--l)), transparent),
-		inset 0 calc(-10px + 10px * var(--l)) 16px -10px color-mix(in oklab, var(--tint, transparent) calc(70% - 70% * var(--l)), transparent),
-		-2px -2px 6px color-mix(in oklab, var(--yg-hi) calc(100% * var(--l)), transparent), 0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent),
-		0 calc(13px * var(--g)) calc(14px * var(--g)) calc(-7px * var(--g)) color-mix(in oklab, color-mix(in oklab, var(--ga), var(--gb)) calc(90% * var(--g)), transparent),
+	--yg-glow: 0 calc(13px * var(--g)) calc(14px * var(--g)) calc(-7px * var(--g)) color-mix(in oklab, color-mix(in oklab, var(--ga), var(--gb)) calc(90% * var(--g)), transparent),
 		calc(-9px * var(--g)) calc(15px * var(--g)) calc(22px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--ga) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent),
 		calc(9px * var(--g)) calc(17px * var(--g)) calc(24px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--gb) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent);
+	--yg-rim: 1px 1px 0 color-mix(in oklab, var(--yg-well-b) calc(55% - 55% * var(--l)), transparent), -1px -1px 1px color-mix(in oklab, var(--yg-lip) calc(15% - 15% * var(--l)), transparent),
+		-2px -2px 6px color-mix(in oklab, var(--yg-hi) calc(100% * var(--l)), transparent), 0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent);
+}
+/* Board notes: the pressed-in shading (the costly blurred part) lives on a layer of its own that fades out as the
+   note rises, so lifting, hovering and holding a note only repaint its light outer shadows, never those blurs.
+   --lt is where --l is heading; that layer and the rise follow it with their own (compositor) transitions. */
+.yarn-root.yg .yarn-card {
+	--lt: 0;
+	--lift-t: 420ms var(--yg-flow);
+	box-shadow: var(--yg-rim), var(--yg-glow);
+	translate: 0 calc(var(--lt) * -5px);
+	background-color: color-mix(in oklab, var(--yg-surface) calc(100% * var(--l)), var(--yg-ground)) !important;
+}
+.yarn-root.yg .yarn-card::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	pointer-events: none;
+	--lt: inherit;
+	box-shadow: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) 38%, transparent), inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) 45%, transparent),
+		inset 8px 8px 20px -6px var(--yg-well-a), inset -7px -7px 18px -6px var(--yg-well-b),
+		inset 0 -10px 16px -10px color-mix(in oklab, var(--tint, transparent) 70%, transparent);
+	opacity: calc(1 - var(--lt));
+	transition: opacity var(--lift-t);
+}
+/* Weave notes rest half raised inside their scene wells; they keep the one-piece shadow. */
+.yw-root.yw-root[data-skin="resonance"] .yw-card {
+	--yg-note: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) calc(38% - 38% * var(--l)), transparent), var(--yg-rim),
+		inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) calc(45% - 45% * var(--l)), transparent), inset 8px 8px 20px -6px color-mix(in oklab, var(--yg-well-a) calc(100% - 100% * var(--l)), transparent), inset -7px -7px 18px -6px color-mix(in oklab, var(--yg-well-b) calc(100% - 100% * var(--l)), transparent),
+		inset 0 calc(-10px + 10px * var(--l)) 16px -10px color-mix(in oklab, var(--tint, transparent) calc(70% - 70% * var(--l)), transparent),
+		var(--yg-glow);
+	box-shadow: var(--yg-note);
 	translate: 0 calc(var(--l) * -5px);
 }
-.yarn-root.yg .yarn-card { background-color: var(--yg-surface); }
 @media (hover: hover) {
-	.yarn-root.yg .yarn-card:hover { box-shadow: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) calc(38% - 38% * var(--l)), transparent), 1px 1px 0 color-mix(in oklab, var(--yg-well-b) calc(55% - 55% * var(--l)), transparent), -1px -1px 1px color-mix(in oklab, var(--yg-lip) calc(15% - 15% * var(--l)), transparent),
-		inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) calc(45% - 45% * var(--l)), transparent), inset 8px 8px 20px -6px color-mix(in oklab, var(--yg-well-a) calc(100% - 100% * var(--l)), transparent), inset -7px -7px 18px -6px color-mix(in oklab, var(--yg-well-b) calc(100% - 100% * var(--l)), transparent),
-		inset 0 calc(-10px + 10px * var(--l)) 16px -10px color-mix(in oklab, var(--tint, transparent) calc(70% - 70% * var(--l)), transparent),
-		-2px -2px 6px color-mix(in oklab, var(--yg-hi) calc(100% * var(--l)), transparent), 0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent),
-		0 calc(13px * var(--g)) calc(14px * var(--g)) calc(-7px * var(--g)) color-mix(in oklab, color-mix(in oklab, var(--ga), var(--gb)) calc(90% * var(--g)), transparent),
-		calc(-9px * var(--g)) calc(15px * var(--g)) calc(22px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--ga) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent),
-		calc(9px * var(--g)) calc(17px * var(--g)) calc(24px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--gb) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent); translate: 0 calc(var(--l) * -5px); background-color: var(--yg-surface); }
-	.yarn-root.yg:not(.has-field) .yarn-card:hover, .yw-root.yw-root[data-skin="resonance"]:not(.yw-is-dragging) .yw-card:hover { --l: 1; }
-	.yw-root.yw-root[data-skin="resonance"]:not(.yw-is-dragging) .yw-card:hover { box-shadow: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) calc(38% - 38% * var(--l)), transparent), 1px 1px 0 color-mix(in oklab, var(--yg-well-b) calc(55% - 55% * var(--l)), transparent), -1px -1px 1px color-mix(in oklab, var(--yg-lip) calc(15% - 15% * var(--l)), transparent),
-		inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) calc(45% - 45% * var(--l)), transparent), inset 8px 8px 20px -6px color-mix(in oklab, var(--yg-well-a) calc(100% - 100% * var(--l)), transparent), inset -7px -7px 18px -6px color-mix(in oklab, var(--yg-well-b) calc(100% - 100% * var(--l)), transparent),
-		inset 0 calc(-10px + 10px * var(--l)) 16px -10px color-mix(in oklab, var(--tint, transparent) calc(70% - 70% * var(--l)), transparent),
-		-2px -2px 6px color-mix(in oklab, var(--yg-hi) calc(100% * var(--l)), transparent), 0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent),
-		0 calc(13px * var(--g)) calc(14px * var(--g)) calc(-7px * var(--g)) color-mix(in oklab, color-mix(in oklab, var(--ga), var(--gb)) calc(90% * var(--g)), transparent),
-		calc(-9px * var(--g)) calc(15px * var(--g)) calc(22px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--ga) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent),
-		calc(9px * var(--g)) calc(17px * var(--g)) calc(24px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--gb) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent); translate: 0 calc(var(--l) * -5px); }
+	.yarn-root.yg:not(.has-field) .yarn-card:hover { --l: 1; --lt: 1; }
+	.yw-root.yw-root[data-skin="resonance"]:not(.yw-is-dragging) .yw-card:hover { --l: 1; box-shadow: var(--yg-note); }
 }
-.yarn-root.yg .yarn-card:active:not(.is-pressing):not(.yg-held), .yw-root.yw-root[data-skin="resonance"] .yw-card.yw-is-pressing {
-	--l: 0 !important;
-	box-shadow: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) calc(38% - 38% * var(--l)), transparent), 1px 1px 0 color-mix(in oklab, var(--yg-well-b) calc(55% - 55% * var(--l)), transparent), -1px -1px 1px color-mix(in oklab, var(--yg-lip) calc(15% - 15% * var(--l)), transparent),
-		inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) calc(45% - 45% * var(--l)), transparent), inset 8px 8px 20px -6px color-mix(in oklab, var(--yg-well-a) calc(100% - 100% * var(--l)), transparent), inset -7px -7px 18px -6px color-mix(in oklab, var(--yg-well-b) calc(100% - 100% * var(--l)), transparent),
-		inset 0 calc(-10px + 10px * var(--l)) 16px -10px color-mix(in oklab, var(--tint, transparent) calc(70% - 70% * var(--l)), transparent),
-		-2px -2px 6px color-mix(in oklab, var(--yg-hi) calc(100% * var(--l)), transparent), 0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent),
-		0 calc(13px * var(--g)) calc(14px * var(--g)) calc(-7px * var(--g)) color-mix(in oklab, color-mix(in oklab, var(--ga), var(--gb)) calc(90% * var(--g)), transparent),
-		calc(-9px * var(--g)) calc(15px * var(--g)) calc(22px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--ga) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent),
-		calc(9px * var(--g)) calc(17px * var(--g)) calc(24px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--gb) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent);
-}
+.yarn-root.yg .yarn-card:active:not(.is-pressing):not(.yg-held) { --l: 0 !important; --lt: 0 !important; }
+.yw-root.yw-root[data-skin="resonance"] .yw-card.yw-is-pressing { --l: 0 !important; box-shadow: var(--yg-note); }
 /* colour is light: the note stays white and its glow takes the hue */
 .yarn-root.yg .yarn-card[data-color] {
 	--ga: oklch(from var(--yg-n) l c calc(h - 16)); --gb: oklch(from var(--yg-n) calc(l + .02) c calc(h + 16));
 	--yg-glow-a: 58%; --yg-glow-k: 30%;
-	background-color: var(--yg-surface) !important;
 	background-image: radial-gradient(120% 70% at 50% 118%, color-mix(in oklab, var(--yg-n) 26%, transparent), transparent 70%);
 }
 .yarn-root.yg .yarn-card[data-color].has-wallpaper { background-image: revert-layer; }
-@media (hover: hover) { .yarn-root.yg .yarn-card[data-color]:hover { background-color: var(--yg-surface) !important; box-shadow: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) calc(38% - 38% * var(--l)), transparent), 1px 1px 0 color-mix(in oklab, var(--yg-well-b) calc(55% - 55% * var(--l)), transparent), -1px -1px 1px color-mix(in oklab, var(--yg-lip) calc(15% - 15% * var(--l)), transparent),
-		inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) calc(45% - 45% * var(--l)), transparent), inset 8px 8px 20px -6px color-mix(in oklab, var(--yg-well-a) calc(100% - 100% * var(--l)), transparent), inset -7px -7px 18px -6px color-mix(in oklab, var(--yg-well-b) calc(100% - 100% * var(--l)), transparent),
-		inset 0 calc(-10px + 10px * var(--l)) 16px -10px color-mix(in oklab, var(--tint, transparent) calc(70% - 70% * var(--l)), transparent),
-		-2px -2px 6px color-mix(in oklab, var(--yg-hi) calc(100% * var(--l)), transparent), 0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent),
-		0 calc(13px * var(--g)) calc(14px * var(--g)) calc(-7px * var(--g)) color-mix(in oklab, color-mix(in oklab, var(--ga), var(--gb)) calc(90% * var(--g)), transparent),
-		calc(-9px * var(--g)) calc(15px * var(--g)) calc(22px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--ga) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent),
-		calc(9px * var(--g)) calc(17px * var(--g)) calc(24px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--gb) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent); } }
 .theme-light .yarn-root.yg .yarn-card[data-color], .theme-dark .yarn-root.yg .yarn-card[data-color] { --yarn-ink: var(--yg-ink); --yarn-body-ink: var(--yg-ink-2); --yarn-ink-muted: var(--yg-ink-3); }
 .yarn-root.yg .yarn-card.is-pinned .yarn-card-pin { filter: drop-shadow(0 0 5px color-mix(in oklab, var(--yg-accent) 60%, transparent)); }
 
@@ -1914,6 +1915,14 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yarn-root.yg .yarn-fab:active { transform: translateY(1px) scale(.96); box-shadow: var(--yg-well), 0 0 0 1px var(--yg-edge); background-color: var(--yg-ground); }
 
 .yarn-root.yg .yarn-suggest, .yarn-root.yg .yarn-sheet, .yw-root.yw-root[data-skin="resonance"] .yw-panel { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--yg-solid); box-shadow: var(--yg-float); }
+/* the header carries a fade below the search well; the label list opens just under the well itself, so the first
+   section label never peeks out half covered between the two */
+.yarn-root.yg .yarn-suggest { top: calc(100% - 6px); }
+/* the colour row scrolls sideways on a phone, which also clips it top and bottom: give the swatches' glow room */
+.yarn-root.yg:not(.is-wide) .yarn-swatch-row { padding-top: 14px; padding-bottom: 16px; margin: -10px 0; }
+/* list layout: the section labels line up with the centred list instead of the pane's far edge */
+.yarn-root.yg .yarn-section:has(> .yarn-columns-row.is-list) > .yarn-section-label { max-width: 640px; margin-inline: auto; }
+.yarn-root.yg.is-wide .yarn-suggest { top: calc(100% - 8px); }
 .yarn-root.yg .yarn-suggest-label, .yarn-root.yg .yarn-sheet-label, .yw-root.yw-root[data-skin="resonance"] .yw-opts h3 { font-family: var(--yg-sans); font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
 .yarn-root.yg .yarn-sheet-title, .yw-root.yw-root[data-skin="resonance"] .yw-panel-head h2 { font-family: var(--yg-sans); font-size: 17px; font-weight: 620; letter-spacing: -.012em; }
 .yarn-root.yg .yarn-sheet-overlay.is-open, .theme-dark .yarn-root.yg .yarn-sheet-overlay.is-open { background: color-mix(in oklab, var(--yg-ground) 72%, transparent); }
@@ -1928,6 +1937,14 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 /* weave: scenes are pressed into the surface, notes rise out of them, the thread is light */
 .yw-root.yw-root[data-skin="resonance"] { --card: var(--yg-surface); --left-bg: var(--yg-surface); --right-bg: var(--yg-surface); --loose-bg: var(--yg-surface); --font-title: var(--yg-sans); --title-scale: 1; --thread-bg: linear-gradient(var(--yg-g1), var(--yg-g2)); --thread-w: 3px; --radius: 13px; --radius-zone: 22px; --lane-l: var(--yg-n-sand); --lane-r: var(--yg-n-sage); }
 .yw-root.yw-root[data-skin="resonance"] .yw-bar { margin: 0; padding: 14px 18px 8px; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* the bar is part of the surface: notes scrolling up slip beneath a short fade instead of meeting a hard edge */
+.yw-root.yw-root[data-skin="resonance"] .yw-bar { position: relative; z-index: 3; }
+.yw-root.yw-root[data-skin="resonance"] .yw-bar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: linear-gradient(var(--yg-ground), transparent); pointer-events: none; }
+/* the bar's icon keys are as narrow as in the Basic look, so on a phone the whole bar stays on one row */
+.yw-root.yw-root[data-skin="resonance"] .yw-btn.yw-eye { padding: 6px 9px; }
+@container yw (max-width: 520px) {
+	.yw-root.yw-root[data-skin="resonance"] .yw-bar { padding: 12px 12px 6px; }
+}
 .yw-root.yw-root[data-skin="resonance"] .yw-eyebrow { font-family: var(--yg-sans); font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--yg-accent); }
 .yw-root.yw-root[data-skin="resonance"] .yw-bar h1 { font-family: var(--yg-sans); font-size: 20px; font-weight: 620; letter-spacing: -.02em; }
 .yw-root.yw-root[data-skin="resonance"] .yw-seg { background: var(--yg-ground); box-shadow: var(--yg-well); }
@@ -1939,13 +1956,7 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-scene-name { font-size: 16.5px; font-weight: 620; letter-spacing: -.012em; }
 .yw-root.yw-root[data-skin="resonance"] .yw-tray-empty { font-family: var(--yg-sans); font-style: normal; font-size: 12.5px; }
 .yw-root.yw-root[data-skin="resonance"] .yw-tray:has(.yw-tray-empty) { box-shadow: none; }
-.yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-side .yw-card { box-shadow: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) calc(38% - 38% * var(--l)), transparent), 1px 1px 0 color-mix(in oklab, var(--yg-well-b) calc(55% - 55% * var(--l)), transparent), -1px -1px 1px color-mix(in oklab, var(--yg-lip) calc(15% - 15% * var(--l)), transparent),
-		inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) calc(45% - 45% * var(--l)), transparent), inset 8px 8px 20px -6px color-mix(in oklab, var(--yg-well-a) calc(100% - 100% * var(--l)), transparent), inset -7px -7px 18px -6px color-mix(in oklab, var(--yg-well-b) calc(100% - 100% * var(--l)), transparent),
-		inset 0 calc(-10px + 10px * var(--l)) 16px -10px color-mix(in oklab, var(--tint, transparent) calc(70% - 70% * var(--l)), transparent),
-		-2px -2px 6px color-mix(in oklab, var(--yg-hi) calc(100% * var(--l)), transparent), 0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent),
-		0 calc(13px * var(--g)) calc(14px * var(--g)) calc(-7px * var(--g)) color-mix(in oklab, color-mix(in oklab, var(--ga), var(--gb)) calc(90% * var(--g)), transparent),
-		calc(-9px * var(--g)) calc(15px * var(--g)) calc(22px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--ga) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent),
-		calc(9px * var(--g)) calc(17px * var(--g)) calc(24px * var(--g)) calc(-10px * var(--g)) color-mix(in oklab, var(--gb) calc((var(--yg-glow-a) + var(--yg-glow-k)) * var(--g)), transparent); --yg-glow-a: 48%; }
+.yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-side .yw-card { box-shadow: var(--yg-note); }
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-L .yw-card { --ga: oklch(from var(--lane-l) l c calc(h - 16)); --gb: oklch(from var(--lane-l) l c calc(h + 16)); }
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-R .yw-card { --ga: oklch(from var(--lane-r) l c calc(h - 16)); --gb: oklch(from var(--lane-r) l c calc(h + 16)); }
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-L .yw-card .yw-t, .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-R .yw-card .yw-t { color: var(--yg-ink); }
@@ -1966,24 +1977,25 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-skin[aria-pressed="true"] { box-shadow: var(--yg-raised), 0 0 0 1.5px var(--yg-accent); }
 .yarn-root.yg .yarn-swatch-wp:not(.yarn-swatch-none):not(.yarn-swatch-image) { background-color: var(--yg-surface) !important; box-shadow: var(--yg-raised); }
 
-/* round six: a note at rest is pressed into the surface like the search well; it rises out, white, as --l goes to 1 */
-.yarn-root.yg .yarn-card, .yarn-root.yg .yarn-card[data-color] { background-color: color-mix(in oklab, var(--yg-surface) calc(100% * var(--l)), var(--yg-ground)) !important; }
-@media (hover: hover) { .yarn-root.yg .yarn-card:hover, .yarn-root.yg .yarn-card[data-color]:hover { background-color: color-mix(in oklab, var(--yg-surface) calc(100% * var(--l)), var(--yg-ground)) !important; } }
+/* holding a note (touch) or opening its sheet lifts it, and it stays up while the sheet is open */
 .yarn-root.yg .yarn-card[data-color] { --tint: var(--yg-n); }
-
-/* round seven: holding a note (touch) or opening its sheet lifts it, and it stays up while the sheet is open */
-.yarn-root.yg .yarn-card.is-pressing, .yarn-root.yg .yarn-card.yg-held { --l: 1 !important; }
+.yarn-root.yg .yarn-card.is-pressing, .yarn-root.yg .yarn-card.yg-held { --l: 1 !important; --lt: 1 !important; }
 .yarn-root.yg .yarn-sheet-overlay.is-open, .theme-dark .yarn-root.yg .yarn-sheet-overlay.is-open { background: color-mix(in oklab, var(--yg-ground) 42%, transparent); }
 
-/* round eight: --l (lift) and --g (glow) are animatable numbers, so the note rises first and its light fills in after */
+/* --l (lift) and --g (glow) are animatable numbers, so the note rises first and its light fills in after */
 @property --l { syntax: "<number>"; inherits: false; initial-value: 0; }
 @property --g { syntax: "<number>"; inherits: false; initial-value: 0; }
-.yarn-root.yg .yarn-card { --g: 0; transition: --l 420ms var(--yg-flow), --g 360ms ease; }
+/* the note's shadow pieces are worked out per note and not passed down to its text, so a lifting note restyles only itself */
+@property --yg-glow { syntax: "*"; inherits: false; }
+@property --lt { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --yg-rim { syntax: "*"; inherits: false; }
+@property --yg-note { syntax: "*"; inherits: false; }
+.yarn-root.yg .yarn-card { --g: 0; transition: --l var(--lift-t), --g 360ms ease, translate var(--lift-t), transform 300ms var(--yg-flow); }
 @media (hover: hover) {
-	.yarn-root.yg .yarn-card:hover { --g: 1; transition: --l 420ms var(--yg-flow), --g 1100ms cubic-bezier(.25, .3, .3, 1) 200ms; }
+	.yarn-root.yg .yarn-card:hover { --g: 1; transition: --l var(--lift-t), --g 1100ms cubic-bezier(.25, .3, .3, 1) 200ms, translate var(--lift-t), transform 300ms var(--yg-flow); }
 }
-.yarn-root.yg .yarn-card.is-pressing, .yarn-root.yg .yarn-card.yg-held { --g: 1; transition: --l 300ms var(--yg-flow), --g 700ms ease 160ms; }
-.yarn-root.yg .yarn-card:active:not(.is-pressing):not(.yg-held) { transition: --l 140ms ease, --g 140ms ease; }
+.yarn-root.yg .yarn-card.is-pressing, .yarn-root.yg .yarn-card.yg-held { --g: 1; --lift-t: 300ms var(--yg-flow); transition: --l var(--lift-t), --g 700ms ease 160ms, translate var(--lift-t), transform 300ms var(--yg-flow); }
+.yarn-root.yg .yarn-card:active:not(.is-pressing):not(.yg-held) { --lift-t: 140ms ease; transition: --l var(--lift-t), --g 140ms ease, translate var(--lift-t), transform 300ms var(--yg-flow); }
 .yw-root.yw-root[data-skin="resonance"] .yw-card { --l: .5; --g: .4; transition: --l 360ms var(--yg-flow), --g 360ms ease; }
 @media (hover: hover) {
 	.yw-root.yw-root[data-skin="resonance"]:not(.yw-is-dragging) .yw-card:hover { --g: 1; transition: --l 360ms var(--yg-flow), --g 1000ms cubic-bezier(.25, .3, .3, 1) 200ms; }
