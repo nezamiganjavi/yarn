@@ -146,13 +146,17 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	window.addEventListener("resize", stale, sig);
 	// While the board scrolls the field rests (the notes sliding under a still pointer settle back into the
 	// surface); it picks up again with the next movement of the pointer.
-	let scrollingUntil = 0;
+	let scrollingUntil = 0, scrollEnd = 0;
 	root.addEventListener(
 		"scroll",
 		() => {
 			stale();
 			scrollingUntil = performance.now() + 200;
 			if (lifted.size) { const x = px, y = py; clear(); px = x; py = y; }
+			// Once the scroll settles, the note now under the still pointer rises (its glow comes on with :hover
+			// either way, and a glowing note must not stay pressed in).
+			window.clearTimeout(scrollEnd);
+			scrollEnd = window.setTimeout(() => { if (px > -1e3 && !raf) raf = requestAnimationFrame(paint); }, 220);
 		},
 		{ ...sig, capture: true },
 	);
@@ -394,6 +398,7 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 		mo.disconnect();
 		ghostMo.disconnect();
 		window.clearTimeout(restTimer);
+		window.clearTimeout(scrollEnd);
 		cancelAnimationFrame(raf);
 	};
 }
