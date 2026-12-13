@@ -129,6 +129,8 @@ export class Board {
 	private sheet: HTMLElement | null = null;
 	private fab!: HTMLElement;
 	private suggest!: HTMLElement;
+	/** Pending end of the label list's exit motion (Resonance only). */
+	private suggestLeave = 0;
 
 	private cache = new Map<string, CachedPreview>();
 	private index: SearchIndex;
@@ -1133,8 +1135,12 @@ export class Board {
 		this.suggest.replaceChildren();
 		el("div", "yarn-suggest-label", this.suggest, "Labels");
 		const row = el("div", "yarn-suggest-chips", this.suggest);
+		let i = 0;
 		const chip = (label: string, query: string, icon: string, n?: number) => {
 			const b = el("button", "yarn-suggest-chip", row);
+			// Order for the themes that let the chips settle in one after another (capped, so a long list
+			// still finishes in a blink).
+			b.style.setProperty("--i", String(Math.min(i++, 14)));
 			this.host.icon(el("span", "yarn-suggest-icon", b), icon);
 			el("span", "yarn-suggest-name", b, label);
 			b.title = query;
@@ -1152,11 +1158,27 @@ export class Board {
 		[...counts.values()]
 			.sort((a, b) => a.name.localeCompare(b.name))
 			.forEach((t) => chip(this.host.tagLabel?.(t.name) ?? t.name, "#" + t.name, "tag", t.n));
+		window.clearTimeout(this.suggestLeave);
+		// Taking the leaving class off mid-exit swaps the animation back to the entrance, so it turns around.
+		this.suggest.classList.remove("is-leaving");
 		this.suggest.style.display = "";
 	}
 
 	private hideSuggestions(): void {
-		this.suggest.style.display = "none";
+		const s = this.suggest;
+		if (s.style.display === "none" || s.classList.contains("is-leaving")) return;
+		s.classList.add("is-leaving");
+		// Only a theme that gives the list an exit motion keeps it on screen for it; otherwise it goes at once.
+		const name = getComputedStyle(s).animationName;
+		if (!name || name === "none") {
+			s.classList.remove("is-leaving");
+			s.style.display = "none";
+			return;
+		}
+		this.suggestLeave = window.setTimeout(() => {
+			s.classList.remove("is-leaving");
+			s.style.display = "none";
+		}, 180);
 	}
 
 	/** Re-draw every card's tag chips (e.g. after label names change). */

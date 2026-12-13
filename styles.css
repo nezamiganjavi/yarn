@@ -1617,11 +1617,32 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	background: var(--yg-solid);
 	box-shadow: var(--yg-float);
 	transform-origin: 50% 0;
-	animation: yg-drop 300ms var(--yg-snap) both;
+	animation: yg-unfurl 340ms var(--yg-flow) backwards;
 }
 .yarn-root.yg.is-wide .yarn-suggest { max-width: 600px; }
 @keyframes yg-drop {
 	from { opacity: 0; transform: translateY(-8px) scale(.97); }
+}
+/* The label list slides out from under the search well it hangs from (the well sits above it), then the chips
+   settle into place row by row. Transform and opacity only, and every chip is tappable from the first frame.
+   Closing slides it back up beneath the well. */
+.yarn-root.yg .yarn-search { position: relative; z-index: 1; }
+@keyframes yg-unfurl {
+	0% { opacity: 0; transform: translateY(-22px) scaleY(.9); }
+	40% { opacity: 1; }
+	100% { opacity: 1; transform: none; }
+}
+@keyframes yg-tuck {
+	to { opacity: 0; transform: translateY(-16px) scaleY(.94); }
+}
+@keyframes yg-settle {
+	from { opacity: 0; transform: translateY(-7px); }
+}
+.yarn-root.yg .yarn-suggest-label { animation: yg-settle 300ms var(--yg-flow) 40ms backwards; }
+.yarn-root.yg .yarn-suggest-chip { animation: yg-settle 300ms var(--yg-flow) calc(60ms + var(--i, 0) * 12ms) backwards; }
+.yarn-root.yg .yarn-suggest.is-leaving {
+	pointer-events: none;
+	animation: yg-tuck 180ms cubic-bezier(.4, 0, .8, .4) both;
 }
 .yarn-root.yg .yarn-suggest-label {
 	padding: 0 4px 10px;
