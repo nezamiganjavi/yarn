@@ -227,8 +227,19 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	const noOrigin = (e: PointerEvent) => {
 		if (e.clientX === 0 && e.clientY === 0 && root.querySelector(".yw-ghost")) e.stopImmediatePropagation();
 	};
-	window.addEventListener("pointermove", noOrigin, { capture: true, signal: ac.signal });
-	window.addEventListener("pointerrawupdate", noOrigin as EventListener, { capture: true, signal: ac.signal });
+	// Only listened for while a note is being carried: a raw-update listener makes the browser hand every tiny
+	// movement of a finger to the page, which a scrolling weave should not have to pay for.
+	let guard: AbortController | null = null;
+	const guardOn = () => {
+		if (guard) return;
+		guard = new AbortController();
+		window.addEventListener("pointermove", noOrigin, { capture: true, signal: guard.signal });
+		window.addEventListener("pointerrawupdate", noOrigin as EventListener, { capture: true, signal: guard.signal });
+	};
+	const guardOff = () => {
+		guard?.abort();
+		guard = null;
+	};
 	// ---- weave: grab, carry, land ----
 	// Weave turns the picked-up card into a floating "ghost", tilts and scales it inline, and on release
 	// slides it to its slot. Here the carry is kept level and unscaled, and the release is given weight:
@@ -282,10 +293,11 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 		const hue = cs.getPropertyValue("--yg-accent").trim() || "currentColor";
 		card.animate(
 			[
-				{ "--l": 1, "--g": 1, easing: "cubic-bezier(.3,0,.6,1)" },
-				{ "--l": -0.25, "--g": 0.9, offset: 0.2, easing: "cubic-bezier(.2,.6,.3,1)" },
-				{ "--l": 0.66, "--g": 0.55, offset: 0.55, easing: "ease-in-out" },
-				{ "--l": 0.5, "--g": 0.4 },
+				// --bk 0: the real shadows, not the resting picture, for as long as the note is moving (see styles.css)
+				{ "--l": 1, "--g": 1, "--bk": 0, easing: "cubic-bezier(.3,0,.6,1)" },
+				{ "--l": -0.25, "--g": 0.9, "--bk": 0, offset: 0.2, easing: "cubic-bezier(.2,.6,.3,1)" },
+				{ "--l": 0.66, "--g": 0.55, "--bk": 0, offset: 0.55, easing: "ease-in-out" },
+				{ "--l": 0.5, "--g": 0.4, "--bk": 0 },
 			] as Keyframe[],
 			{ duration: 620 },
 		);
@@ -334,9 +346,11 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	const mo = new MutationObserver((muts) => {
 		stale();
 		syncHeld();
+		if (guard && !root.querySelector(".yw-ghost")) guardOff();
 		for (const m of muts)
 			m.addedNodes.forEach((node) => {
 				if (!(node instanceof HTMLElement) || !node.classList.contains("yw-ghost") || !node.closest("[data-skin='resonance']")) return;
+				guardOn();
 				level(node);
 				lift(node);
 				ghostMo.observe(node, { attributes: true, attributeFilter: ["style"] });
@@ -393,8 +407,106 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 		{ signal: ac.signal, capture: true, passive: true },
 	);
 
+	// ---- weave: the pressed-in shading, drawn once ----
+	// The soft shade inside every resting note and every scene is a stack of wide inset shadows, by far the
+	// costliest thing on the page to draw, and a scrolling weave draws it again for each stretch that comes into
+	// view. Here it is drawn once per palette into two small pictures (one for notes, one for scenes) that the
+	// stylesheet lays into each shape as a nine-slice image; the browser then only stretches a picture. If any
+	// step fails the class is never set and the stylesheet keeps the real shadows.
+	const BAKED = "yg-baked";
+	let bakedKey = "", bakedOn: HTMLElement | null = null;
+	// The pictures go into a small stylesheet of their own, written out once, rather than into CSS variables:
+	// a variable would have its long data URL read again for every note that uses it.
+	const BK = ".yw-root.yw-root[data-skin='resonance']." + BAKED;
+	let bakedCss: HTMLStyleElement | null = null;
+	const unbake = () => {
+		bakedOn?.classList.remove(BAKED);
+		bakedOn?.style.removeProperty("--yg-bk-k");
+		bakedCss?.remove();
+		bakedCss = null;
+		bakedOn = null;
+		bakedKey = "";
+	};
+	const bake = () => {
+		const yw = root.querySelector<HTMLElement>(".yw-root.yg-scope[data-skin='resonance']");
+		if (yw !== bakedOn) unbake();
+		if (!yw) return;
+		try {
+			const probe = document.createElement("i");
+			probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;color:var(--yg-lip);background-color:var(--yg-well-a);border:0 solid var(--yg-well-b);border-top-left-radius:var(--radius);border-top-right-radius:var(--radius-zone)";
+			yw.appendChild(probe);
+			const cs = getComputedStyle(probe);
+			const lip = cs.color, wa = cs.backgroundColor, wb = cs.borderTopColor, rNote = parseFloat(cs.borderTopLeftRadius), rZone = parseFloat(cs.borderTopRightRadius);
+			probe.remove();
+			const k = Math.max(1, Math.min(4, Math.ceil((window.devicePixelRatio || 1) - 0.01)));
+			const key = [lip, wa, wb, rNote, rZone, k].join("|");
+			if (key === bakedKey) return;
+			if (!(rNote >= 0) || !(rZone >= 0)) throw new Error("no radius");
+			const V = 96;
+			const draw = (r: number, shadows: [number, number, number, number, string, number][]): string => {
+				const cv = document.createElement("canvas");
+				cv.width = cv.height = V * k;
+				const ctx = cv.getContext("2d");
+				if (!ctx) throw new Error("no canvas");
+				const rr = (x: number, y: number, w: number, h: number, q: number) => {
+					q = Math.max(0, Math.min(q, w / 2, h / 2));
+					ctx.moveTo(x + q, y);
+					ctx.arcTo(x + w, y, x + w, y + h, q);
+					ctx.arcTo(x + w, y + h, x, y + h, q);
+					ctx.arcTo(x, y + h, x, y, q);
+					ctx.arcTo(x, y, x + w, y, q);
+					ctx.closePath();
+				};
+				ctx.scale(k, k);
+				ctx.beginPath();
+				rr(0, 0, V, V, r);
+				ctx.clip();
+				// An inset shadow is the blurred shadow of everything outside a hole; the shape itself is drawn far
+				// off to the side so that only its shadow lands in the picture. Last in the list is painted first.
+				const FAR = V * 4;
+				for (const [x, y, blur, spread, color, alpha] of shadows.slice().reverse()) {
+					ctx.save();
+					ctx.globalAlpha = alpha;
+					ctx.shadowColor = "rgba(1,2,3,0.5)";
+					ctx.shadowColor = color;
+					if (ctx.shadowColor === "rgba(1, 2, 3, 0.5)") throw new Error("colour not understood");
+					ctx.shadowBlur = blur * k;
+					ctx.shadowOffsetX = FAR * k;
+					ctx.translate(-FAR, 0);
+					ctx.beginPath();
+					ctx.rect(-V, -V, V * 3, V * 3);
+					rr(x + spread, y + spread, V - 2 * spread, V - 2 * spread, r - spread);
+					ctx.fill("evenodd");
+					ctx.restore();
+				}
+				return `url(${cv.toDataURL("image/png")})`;
+			};
+			// The same lists as --yg-note at rest (a weave note rests half raised, so half strength) and as the scene wells.
+			const note = draw(rNote, [[1, 1, 1, 0, lip, 0.19], [2, 2, 4, 0, wa, 0.225], [8, 8, 20, -6, wa, 0.5], [-7, -7, 18, -6, wb, 0.5]]);
+			const zone = draw(rZone, [[3, 3, 9, 0, wa, 1], [-3, -3, 9, 0, wb, 1]]);
+			if (!bakedCss) bakedCss = yw.ownerDocument.head.appendChild(yw.ownerDocument.createElement("style"));
+			// The same two places as the nine-slice rules at the end of styles.css.
+			bakedCss.textContent =
+				`${BK} .yw-card { border-image-source: ${note}; }\n` +
+				`${BK} .yw-basket, ${BK} .yw-scene { border-image-source: ${zone}; }`;
+			yw.style.setProperty("--yg-bk-k", String(k));
+			yw.classList.add(BAKED);
+			bakedOn = yw;
+			bakedKey = key;
+		} catch {
+			unbake();
+		}
+	};
+	bake();
+	const bakeMo = new MutationObserver(bake);
+	bakeMo.observe(root, { attributes: true, subtree: true, attributeFilter: ["data-yp", "data-mode", "data-skin"] });
+	window.addEventListener("resize", bake, sig);
+
 	return () => {
 		ac.abort();
+		guardOff();
+		bakeMo.disconnect();
+		unbake();
 		mo.disconnect();
 		ghostMo.disconnect();
 		window.clearTimeout(restTimer);
