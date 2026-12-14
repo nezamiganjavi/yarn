@@ -2181,15 +2181,6 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-basket { padding: 4px 16px 6px; box-shadow: none; border: 0; border-image: none; background: transparent; }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-tray { padding: 6px 10px 16px; margin: 0 -10px; }
 
-/* A basket note cut off by the edge of the basket fades out over its last visible stretch, on the side where it is cut.
-   The mask box reaches 40px past the note on every side so its glow and shadow are kept. --a and --b are where the
-   note starts and stops showing, measured from its own start; --fa and --fb are the fade lengths (0 on an uncut side). */
-.yw-root .yw-basket .yw-card.yw-is-cut {
-	--cutg: transparent calc(40px + var(--a)), #000 calc(40px + var(--a) + var(--fa)), #000 calc(40px + var(--b) - var(--fb)), transparent calc(40px + var(--b));
-	-webkit-mask-image: linear-gradient(to bottom, var(--cutg)); mask-image: linear-gradient(to bottom, var(--cutg));
-	-webkit-mask-size: calc(100% + 80px) calc(100% + 80px); mask-size: calc(100% + 80px) calc(100% + 80px);
-	-webkit-mask-position: -40px -40px; mask-position: -40px -40px;
-	-webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-	-webkit-mask-clip: no-clip; mask-clip: no-clip;
-}
-.yw-root .yw-basket.yw-is-min .yw-card.yw-is-cut { -webkit-mask-image: linear-gradient(to right, var(--cutg)); mask-image: linear-gradient(to right, var(--cutg)); }
+/* While there's more to scroll, the basket's far edge fades out: a short band that leaves the notes a quarter visible. */
+.yw-root .yw-basket:not(.yw-is-min) .yw-tray.yw-more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 33px), rgba(0, 0, 0, .25)); mask-image: linear-gradient(to bottom, #000 calc(100% - 33px), rgba(0, 0, 0, .25)); }
+.yw-root .yw-basket.yw-is-min .yw-tray.yw-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 42px), rgba(0, 0, 0, .25)); mask-image: linear-gradient(to right, #000 calc(100% - 42px), rgba(0, 0, 0, .25)); }

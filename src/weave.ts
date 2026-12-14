@@ -610,32 +610,10 @@ export class Weave {
 		el("span", "zone-label", bh, "Basket · not placed yet");
 		el("span", "count", bh, String(state.basket.length));
 		const t = this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.");
-		// a note cut off by the edge of the basket fades out itself, from just before where it is cut
+		// notes cut off at the far edge fade out, until the tray is scrolled to its end
 		const edge = () => {
-			const tr = t.getBoundingClientRect();
-			const lo = min ? tr.left : tr.top, hi = lo + (min ? t.clientWidth : t.clientHeight);
-			t.querySelectorAll<HTMLElement>(Q(".card")).forEach((c) => {
-				const r = c.getBoundingClientRect();
-				const start = min ? r.left : r.top, end = min ? r.right : r.bottom;
-				const vis = end > lo && start < hi;
-				const a = vis && start < lo - 1 ? Math.round(lo - start) : -1; // cut at the near edge: where it shows from
-				const b = vis && end > hi + 1 ? Math.round(hi - start) : -1; // cut at the far edge: how much shows
-				const key = a + "," + b;
-				if (key === c.dataset.cut) return;
-				c.dataset.cut = key;
-				const cut = a >= 0 || b >= 0;
-				c.classList.toggle(K("is-cut"), cut);
-				if (!cut) for (const k of ["--a", "--b", "--fa", "--fb"]) c.style.removeProperty(k);
-				else {
-					const size = Math.round(end - start), seen = (b >= 0 ? b : size) - Math.max(a, 0);
-					// the fade grows with how much of the note is hidden, so it eases in as the note meets the edge
-					const fade = (hidden: number) => Math.round(Math.min(44, seen / 2, hidden * 1.5));
-					c.style.setProperty("--a", (a >= 0 ? a : -40) + "px");
-					c.style.setProperty("--fa", (a >= 0 ? fade(a) : 0) + "px");
-					c.style.setProperty("--b", (b >= 0 ? b : size + 40) + "px");
-					c.style.setProperty("--fb", (b >= 0 ? fade(size - b) : 0) + "px");
-				}
-			});
+			const end = min ? t.scrollLeft + t.clientWidth >= t.scrollWidth - 2 : t.scrollTop + t.clientHeight >= t.scrollHeight - 2;
+			t.classList.toggle(K("more"), !end);
 		};
 		t.addEventListener("scroll", edge, { passive: true });
 		requestAnimationFrame(edge);
