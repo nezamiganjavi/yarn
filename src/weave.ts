@@ -610,9 +610,11 @@ export class Weave {
 		el("span", "zone-label", bh, "Basket · not placed yet");
 		el("span", "count", bh, String(state.basket.length));
 		const t = this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.");
-		// notes cut off at the far edge fade out, until the tray is scrolled to its end
+		// notes cut off at an edge fade out there, while there is more to scroll that way
 		const edge = () => {
+			const pos = min ? t.scrollLeft : t.scrollTop;
 			const end = min ? t.scrollLeft + t.clientWidth >= t.scrollWidth - 2 : t.scrollTop + t.clientHeight >= t.scrollHeight - 2;
+			t.classList.toggle(K("more-start"), pos > 2);
 			t.classList.toggle(K("more"), !end);
 		};
 		t.addEventListener("scroll", edge, { passive: true });
