@@ -36,7 +36,7 @@ const dark = params.get("theme") === "dark";
 document.body.classList.add(dark ? "theme-dark" : "theme-light");
 const log = (msg: string) => ((document.getElementById("log") as HTMLElement).textContent = msg);
 
-const ui: WeaveUi = { skin: params.get("skin") ?? "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" };
+const ui: WeaveUi = { skin: params.get("skin") ?? "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, showNumbers: params.get("nums") !== "off", defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" };
 const defaults = { left: ui.defLeft, thread: ui.defThread, right: ui.defRight };
 const keyOf = (l: string) => l.toLowerCase();
 

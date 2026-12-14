@@ -8,6 +8,8 @@ export interface WeaveUi {
 	density: "titles" | "peek";
 	loosePos: "top" | "bottom";
 	looseDefaultMin: boolean;
+	/** Number the beats along the thread (1, 2, 3...). Off hides the numbers. */
+	showNumbers: boolean;
 	/** Defaults for new weaves: comma-separated lane names. */
 	defLeft: string;
 	defThread: string;
@@ -182,6 +184,8 @@ export class Weave {
 		this.root.dataset.mode = this.host.isDark() ? "dark" : "light";
 		if (ui.skin && ui.skin !== "yarn") this.root.dataset.skin = ui.skin;
 		else delete this.root.dataset.skin;
+		if (ui.showNumbers === false) this.root.dataset.nums = "off";
+		else delete this.root.dataset.nums;
 		this.syncControls();
 		this.render(false);
 	}
@@ -318,6 +322,17 @@ export class Weave {
 			});
 		}
 
+		const numLab = el("label", "", el("div", "opt-row", o));
+		const numChk = el("input", "", numLab);
+		numChk.type = "checkbox";
+		numChk.dataset.role = "nums";
+		numLab.append(" Number the notes on the thread");
+		numChk.addEventListener("change", () => {
+			ui.showNumbers = numChk.checked;
+			this.host.saveUi();
+			this.restyle();
+		});
+
 		el("h3", "", o, "Lanes in this weave");
 		this.laneList = el("div", "lane-list", o);
 		const add = el("div", "opt-row", o);
@@ -380,6 +395,8 @@ export class Weave {
 		press("[data-loose-pos]", (b) => b.dataset.loosePos === ui.loosePos);
 		const chk = this.root.querySelector<HTMLInputElement>('[data-role="loose-min"]');
 		if (chk) chk.checked = ui.looseDefaultMin;
+		const nums = this.root.querySelector<HTMLInputElement>('[data-role="nums"]');
+		if (nums) nums.checked = ui.showNumbers !== false;
 	}
 
 	private renderLanes(): void {
