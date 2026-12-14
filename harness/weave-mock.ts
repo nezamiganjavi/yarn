@@ -60,7 +60,7 @@ const host: WeaveHost = {
 	openSource: () => log("open source note"),
 	save,
 	ui,
-	flags: params.get("bmin") ? { "basket:min": true } : {},
+	flags: { ...(params.get("bmin") ? { "basket:min": true } : {}), ...(params.get("hide") ? { "sides:hidden": true } : {}) },
 	saveUi: () => log("ui saved"),
 	isDark: () => dark,
 	chromeHidden: false,
@@ -94,8 +94,13 @@ const big = Number(params.get("big"));
 if (big > 0) {
 	const texts = Object.values(BODIES);
 	let k = 0;
+	// ?names=1: varied titles instead of "Note 12", to try finding notes
+	const A = ["Rain", "A letter", "The kettle", "Her coat", "Night shift", "The ferry", "Old photos", "A quarrel", "Snow", "The market", "His father", "A borrowed book", "The landlord", "Morning light", "A wrong number", "The bridge"];
+	const B = ["at the tram stop", "on the stairs", "in Sofia", "before dawn", "by the window", "after the call", "in the kitchen", "at the border", "on Sunday", "in the rain"];
+	const named = !!params.get("names");
 	const item = (): WItem => {
-		const link = `Note ${++k}`;
+		++k;
+		const link = named ? `${A[k % A.length]} ${B[Math.floor(k / A.length) % B.length]}${k >= A.length * B.length ? " " + k : ""}` : `Note ${k}`;
 		BODIES[link] = texts[k % texts.length];
 		return { id: "g" + k, link };
 	};
@@ -113,6 +118,9 @@ if (big > 0) {
 			return { item: item(), sides };
 		}),
 	}));
+	// ?fold=N: scene N starts collapsed; ?lmin=N: scene N's loose strip starts closed
+	if (params.get("fold")) m.scenes[Number(params.get("fold")) - 1].collapsed = true;
+	if (params.get("lmin")) host.flags["min:" + m.scenes[Number(params.get("lmin")) - 1].name] = true;
 	weave.setModel(m);
 }
 // ?skin=resonance: give it the palette scope and motion layer, as WeaveView.syncTheme does in Obsidian.
