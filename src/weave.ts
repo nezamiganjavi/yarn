@@ -10,6 +10,8 @@ export interface WeaveUi {
 	looseDefaultMin: boolean;
 	/** Keep the basket in view while the scenes scroll: at the top, at the bottom, or not at all. */
 	basketPin: "off" | "top" | "bottom";
+	/** What an open basket or loose strip shows: all its notes, or one row that scrolls sideways. */
+	trayRows: "full" | "one";
 	/** Number the beats along the thread (1, 2, 3...). Off hides the numbers. */
 	showNumbers: boolean;
 	/** Defaults for new weaves: comma-separated lane names. */
@@ -104,8 +106,8 @@ const Q = (sel: string) => sel.replace(/\.(?=[a-zA-Z])/g, ".yw-");
 const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 
 const SIDES = "sides:hidden";
-/** Per weave: the basket is folded down to one row of notes. */
-const BASKET_MIN = "basket:min";
+/** Per weave: the basket is closed. (The older "basket:min" meant folded to one row, which is now a setting.) */
+const BASKET_MIN = "basket:closed";
 const SVG = "http://www.w3.org/2000/svg";
 
 /** A plain line eye (open, or struck through when the lanes are hidden), drawn in currentColor. */
@@ -230,6 +232,8 @@ export class Weave {
 		else delete this.root.dataset.skin;
 		if (ui.showNumbers === false) this.root.dataset.nums = "off";
 		else delete this.root.dataset.nums;
+		if (ui.trayRows === "one") this.root.dataset.rows = "one";
+		else delete this.root.dataset.rows;
 		this.syncControls();
 		this.render(false);
 	}
@@ -407,7 +411,20 @@ export class Weave {
 				this.render(false);
 			});
 		}
-		el("p", "", o, "A pinned basket stays in view while the scenes scroll. Tap its name to fold it to one row of notes; each weave remembers that.");
+		el("p", "", o, "A pinned basket stays in view while the scenes scroll. Tap its name to close or open it; each weave remembers that.");
+
+		el("h3", "", o, "Open basket and loose strips show");
+		const rows = el("div", "seg", el("div", "opt-row", o));
+		for (const v of ["full", "one"] as const) {
+			const b = el("button", "", rows, v === "full" ? "All their notes" : "One row");
+			b.dataset.trayRows = v;
+			b.addEventListener("click", () => {
+				ui.trayRows = v;
+				this.host.saveUi();
+				this.restyle();
+			});
+		}
+		el("p", "", o, "One row keeps them short: swipe or scroll it sideways to see the rest.");
 
 		el("h3", "", o, "Loose strip");
 		const pos = el("div", "seg", el("div", "opt-row", o));
@@ -463,6 +480,7 @@ export class Weave {
 		press("[data-skin]:not(." + K("root") + ")", (b) => b.dataset.skin === (ui.skin || "yarn"));
 		press("[data-loose-pos]", (b) => b.dataset.loosePos === ui.loosePos);
 		press("[data-basket-pin]", (b) => b.dataset.basketPin === (ui.basketPin || "off"));
+		press("[data-tray-rows]", (b) => b.dataset.trayRows === (ui.trayRows || "full"));
 		const chk = this.root.querySelector<HTMLInputElement>('[data-role="loose-min"]');
 		if (chk) chk.checked = ui.looseDefaultMin;
 		const nums = this.root.querySelector<HTMLInputElement>('[data-role="nums"]');
@@ -592,11 +610,24 @@ export class Weave {
 		h.setAttribute("aria-expanded", String(!min));
 		el("span", "chev", h, "▼");
 		el("span", "zone-label", h, "Loose · " + sc.loose.length);
-		if (!min) this.tray(w, sc.loose, "Drop notes here.");
+		if (!min) this.fadeEdges(this.tray(w, sc.loose, "Drop notes here."));
+	}
+
+	/** Notes cut off at an edge of a scrolling tray fade out there, while there is more to scroll that way. */
+	private fadeEdges(t: HTMLElement): void {
+		const row = this.host.ui.trayRows === "one";
+		const edge = () => {
+			const pos = row ? t.scrollLeft : t.scrollTop;
+			const end = row ? t.scrollLeft + t.clientWidth >= t.scrollWidth - 2 : t.scrollTop + t.clientHeight >= t.scrollHeight - 2;
+			t.classList.toggle(K("more-start"), pos > 2);
+			t.classList.toggle(K("more"), !end);
+		};
+		t.addEventListener("scroll", edge, { passive: true });
+		requestAnimationFrame(edge);
 	}
 
 	/** The notes not placed yet: on the board above the scenes, or pinned in a bar across the top or bottom
-	 * of the weave. Folded, it shows one row of notes that scrolls sideways. */
+	 * of the weave. Closed, it shows only its name. */
 	private basket(parent: HTMLElement): void {
 		const { state } = this;
 		const min = !!this.host.flags[BASKET_MIN];
@@ -605,20 +636,11 @@ export class Weave {
 		const bh = el("button", "zone-head basket-head", bk);
 		bh.dataset.act = "basket-toggle";
 		bh.setAttribute("aria-expanded", String(!min));
-		bh.title = min ? "Show all notes in the basket" : "Fold the basket to one row";
+		bh.title = min ? "Open the basket" : "Close the basket";
 		el("span", "chev", bh, "▼");
 		el("span", "zone-label", bh, "Basket · not placed yet");
 		el("span", "count", bh, String(state.basket.length));
-		const t = this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.");
-		// notes cut off at an edge fade out there, while there is more to scroll that way
-		const edge = () => {
-			const pos = min ? t.scrollLeft : t.scrollTop;
-			const end = min ? t.scrollLeft + t.clientWidth >= t.scrollWidth - 2 : t.scrollTop + t.clientHeight >= t.scrollHeight - 2;
-			t.classList.toggle(K("more-start"), pos > 2);
-			t.classList.toggle(K("more"), !end);
-		};
-		t.addEventListener("scroll", edge, { passive: true });
-		requestAnimationFrame(edge);
+		if (!min) this.fadeEdges(this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it."));
 	}
 
 	private render(animate: boolean): void {
@@ -803,7 +825,10 @@ export class Weave {
 		const pinned = this.shelf.isConnected;
 		const bk = (pinned ? this.shelf : this.board).querySelector(Q(".basket")) as HTMLElement;
 		const br = (pinned ? this.shelf : bk).getBoundingClientRect();
-		if (this.shelf.classList.contains(K("bottom")) && pinned ? y > br.top - 4 : y < br.bottom + 4) return { type: "basket", index: this.flowIndex(bk.querySelector(Q(".tray")) as Element, x, y) };
+		if (this.shelf.classList.contains(K("bottom")) && pinned ? y > br.top - 4 : y < br.bottom + 4) {
+			const tr = bk.querySelector(Q(".tray"));
+			return { type: "basket", index: tr ? this.flowIndex(tr, x, y) : drag.base.basket.filter((i) => !drag.ids.has(i.id)).length };
+		}
 		let best: HTMLElement | null = null, bd = Infinity;
 		this.board.querySelectorAll<HTMLElement>(Q(".scene")).forEach((s) => {
 			const r = s.getBoundingClientRect();
