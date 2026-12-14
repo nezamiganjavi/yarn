@@ -1765,6 +1765,11 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root.yw-root[data-skin="resonance"] .yw-zap { font-size: 15px; opacity: 0; transition: opacity 160ms ease, background 160ms ease; }
 .yw-root.yw-root[data-skin="resonance"] .yw-zone-head:hover .yw-zap, .yw-root.yw-root[data-skin="resonance"] .yw-zap:focus-visible { opacity: 1; }
 @media (hover: none) { .yw-root.yw-root[data-skin="resonance"] .yw-zap { opacity: .6; } }
+/* Moving scenes in Resonance: the grip is a quiet pair of dot columns, the slot is a shallow well. */
+.yw-root.yw-root[data-skin="resonance"] .yw-scene-grip { background-image: radial-gradient(circle, color-mix(in oklab, var(--yg-ink) 30%, transparent) 0 1.2px, transparent 1.6px); opacity: .7; }
+.yw-root.yw-root[data-skin="resonance"] .yw-scene-ghost { padding: 12px 14px; border-radius: var(--radius-zone); }
+.yw-root.yw-root[data-skin="resonance"] .yw-scene.yw-is-slot { background: var(--yg-ground); box-shadow: var(--yg-well); }
+@media (hover: hover) { .yw-root.yw-root[data-skin="resonance"] .yw-scene-grip { opacity: 0; } .yw-root.yw-root[data-skin="resonance"] .yw-zone-head:hover .yw-scene-grip, .yw-root.yw-root[data-skin="resonance"] .yw-scene-grip:focus-visible { opacity: .9; } }
 .yw-root.yw-root[data-skin="resonance"] .yw-tray { border: 0; padding: 4px; min-height: 44px; background: none; }
 .yw-root.yw-root[data-skin="resonance"] .yw-tray:has(.yw-tray-empty) { box-shadow: inset 0 0 0 1px var(--yg-hair); border-radius: var(--radius); }
 .yw-root.yw-root[data-skin="resonance"] .yw-tray-empty { font-family: var(--yg-serif); font-style: italic; font-size: 13.5px; padding-left: 10px; }
@@ -2142,9 +2147,3 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-mid::before { z-index: -2; }
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-bridge::after { z-index: -1; }
 .yw-root.yw-root[data-skin="resonance"] .yg-wave { z-index: -1; }
-
-/* Moving scenes in Resonance: the grip is a quiet pair of dot columns, the slot is a shallow well. */
-.yw-root.yw-root[data-skin="resonance"] .yw-scene-grip { background-image: radial-gradient(circle, color-mix(in oklab, var(--yg-ink) 30%, transparent) 0 1.2px, transparent 1.6px); opacity: .7; }
-.yw-root.yw-root[data-skin="resonance"] .yw-scene-ghost { padding: 12px 14px; border-radius: var(--radius-zone); }
-.yw-root.yw-root[data-skin="resonance"] .yw-scene.yw-is-slot { background: var(--yg-ground); box-shadow: var(--yg-well); }
-@media (hover: hover) { .yw-root.yw-root[data-skin="resonance"] .yw-scene-grip { opacity: 0; } .yw-root.yw-root[data-skin="resonance"] .yw-zone-head:hover .yw-scene-grip, .yw-root.yw-root[data-skin="resonance"] .yw-scene-grip:focus-visible { opacity: .9; } }
