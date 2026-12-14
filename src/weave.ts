@@ -149,6 +149,9 @@ export class Weave {
 	private host: WeaveHost;
 	private root: HTMLElement;
 	private board!: HTMLElement;
+	/** The full-width bar across the top or bottom of the weave that holds a pinned basket. */
+	private shelf!: HTMLElement;
+	private wrap!: HTMLElement;
 	private scroller!: HTMLElement;
 	private panel!: HTMLElement;
 	private laneList!: HTMLElement;
@@ -322,14 +325,20 @@ export class Weave {
 			this.syncFull();
 		}
 
-		const wrap = el("div", "wrap", this.root);
+		const wrap = (this.wrap = el("div", "wrap", this.root));
 		this.scroller = el("div", "scroller", wrap);
 		this.board = el("div", "board", this.scroller);
+		this.shelf = el("div", "shelf");
 		this.buildPanel(wrap);
 		this.syncEye();
 
+		for (const b of [this.board, this.shelf]) {
+			b.addEventListener("pointerdown", (e) => this.onPointerDown(e), sig);
+			b.addEventListener("touchstart", (e) => this.onTouchStart(e), { passive: true, signal: this.ac.signal });
+			b.addEventListener("contextmenu", (e) => { if ((e.target as HTMLElement).closest(Q(".card"))) e.preventDefault(); }, sig);
+			b.addEventListener("click", (e) => this.onClick(e), sig);
+		}
 		const b = this.board;
-		b.addEventListener("pointerdown", (e) => this.onPointerDown(e), sig);
 		window.addEventListener("pointermove", (e) => this.onPointerMove(e), sig);
 		window.addEventListener("pointerup", (e) => this.onPointerUp(e), sig);
 		window.addEventListener("pointercancel", (e) => { if (e.pointerType !== "touch") { this.clearPress(); this.spress = null; this.endDrag(false); this.endSceneDrag(false); } }, sig);
@@ -339,11 +348,8 @@ export class Weave {
 			if (this.sdrag) this.endSceneDrag(true);
 		}, sig);
 		b.addEventListener("keydown", (e) => this.onGripKey(e), sig);
-		b.addEventListener("touchstart", (e) => this.onTouchStart(e), { passive: true, signal: this.ac.signal });
 		// Once a note is lifted, the finger moves the note, not the page.
 		document.addEventListener("touchmove", (e) => { if ((this.drag || this.sdrag) && e.cancelable) e.preventDefault(); }, { passive: false, signal: this.ac.signal });
-		b.addEventListener("contextmenu", (e) => { if ((e.target as HTMLElement).closest(Q(".card"))) e.preventDefault(); }, sig);
-		b.addEventListener("click", (e) => this.onClick(e), sig);
 		b.addEventListener("change", (e) => this.onChange(e), sig);
 	}
 
@@ -589,12 +595,11 @@ export class Weave {
 		if (!min) this.tray(w, sc.loose, "Drop notes here.");
 	}
 
-	/** The notes not placed yet. Pinned, it sits in a band that sticks to the top or bottom of the view;
-	 * folded, it shows one row of notes that scrolls sideways. */
-	private basket(board: HTMLElement, pin: "off" | "top" | "bottom"): void {
+	/** The notes not placed yet: on the board above the scenes, or pinned in a bar across the top or bottom
+	 * of the weave. Folded, it shows one row of notes that scrolls sideways. */
+	private basket(parent: HTMLElement): void {
 		const { state } = this;
 		const min = !!this.host.flags[BASKET_MIN];
-		const parent = pin === "off" ? board : el("div", "dock " + pin, board);
 		const bk = el("section", "basket" + (min ? " is-min" : ""), parent);
 		bk.dataset.key = "basket";
 		const bh = el("button", "zone-head basket-head", bk);
@@ -623,7 +628,16 @@ export class Weave {
 		if (!total && !state.scenes.length) el("p", "empty", board, "This note doesn't link to any notes yet. Add [[links]] to it and they will show up here, ready to arrange.");
 
 		const pin = ui.basketPin || "off";
-		if (pin !== "bottom") this.basket(board, pin);
+		this.shelf.replaceChildren();
+		if (pin === "off") {
+			this.shelf.remove();
+			this.basket(board);
+		} else {
+			this.shelf.className = K("shelf " + pin);
+			if (pin === "top" ? this.shelf.nextSibling !== this.wrap : this.wrap.nextSibling !== this.shelf)
+				this.root.insertBefore(this.shelf, pin === "top" ? this.wrap : this.wrap.nextSibling);
+			this.basket(this.shelf);
+		}
 
 		state.scenes.forEach((sc, si) => {
 			const collapsed = !!sc.collapsed;
@@ -686,14 +700,14 @@ export class Weave {
 			if (ui.loosePos === "bottom") this.looseStrip(s, sc, si);
 		});
 		el("button", "add-scene", board, "+ Add scene").dataset.act = "add-scene";
-		if (pin === "bottom") this.basket(board, pin);
 
 		if (before) this.flip(before);
 		this.undoBtn.disabled = !this.undo.length;
 	}
 
-	private keyed(): NodeListOf<HTMLElement> {
-		return this.board.querySelectorAll<HTMLElement>(Q(".card[data-id], [data-key]"));
+	private keyed(): HTMLElement[] {
+		const sel = Q(".card[data-id], [data-key]");
+		return [...Array.from(this.board.querySelectorAll<HTMLElement>(sel)), ...Array.from(this.shelf.querySelectorAll<HTMLElement>(sel))];
 	}
 	private rects(): Map<string, DOMRect> {
 		const m = new Map<string, DOMRect>();
@@ -777,9 +791,10 @@ export class Weave {
 	private hit(x: number, y: number): Target {
 		const drag = this.drag as Drag;
 		const FREE = Q(".card:not(.is-carried)");
-		const bk = this.board.querySelector(Q(".basket")) as HTMLElement;
-		const br = bk.getBoundingClientRect();
-		if (this.host.ui.basketPin === "bottom" ? y > br.top - 4 : y < br.bottom + 4) return { type: "basket", index: this.flowIndex(bk.querySelector(Q(".tray")) as Element, x, y) };
+		const pinned = this.shelf.isConnected;
+		const bk = (pinned ? this.shelf : this.board).querySelector(Q(".basket")) as HTMLElement;
+		const br = (pinned ? this.shelf : bk).getBoundingClientRect();
+		if (this.shelf.classList.contains(K("bottom")) && pinned ? y > br.top - 4 : y < br.bottom + 4) return { type: "basket", index: this.flowIndex(bk.querySelector(Q(".tray")) as Element, x, y) };
 		let best: HTMLElement | null = null, bd = Infinity;
 		this.board.querySelectorAll<HTMLElement>(Q(".scene")).forEach((s) => {
 			const r = s.getBoundingClientRect();
@@ -878,22 +893,14 @@ export class Weave {
 		// a note picked up near the edge shouldn't start the page moving until it has travelled a bit
 		if (!d.armed) return void (d.armed = Math.hypot(d.x - d.sx, d.y - d.sy) > 28);
 		const r = this.scroller.getBoundingClientRect(), edge = 56;
-		let top = r.top, bottom = r.bottom;
-		// a pinned basket covers one edge: the page scrolls from the edge of the scenes instead, and over the basket it holds still
-		const dock = this.board.querySelector<HTMLElement>(Q(".dock"));
-		if (dock) {
-			const dr = dock.getBoundingClientRect();
-			if (dock.classList.contains(K("top")) && dr.top <= r.top + 1) {
-				if (d.y < dr.bottom) return;
-				top = dr.bottom;
-			} else if (dock.classList.contains(K("bottom")) && dr.bottom >= r.bottom - 1) {
-				if (d.y > dr.top) return;
-				bottom = dr.top;
-			}
+		// over a pinned basket the page holds still
+		if (this.shelf.isConnected) {
+			const sr = this.shelf.getBoundingClientRect();
+			if (d.y >= sr.top && d.y <= sr.bottom) return;
 		}
 		let v = 0;
-		if (d.y < top + edge) v = -Math.min(1, (top + edge - d.y) / edge) * 14;
-		else if (d.y > bottom - edge) v = Math.min(1, (d.y - (bottom - edge)) / edge) * 14;
+		if (d.y < r.top + edge) v = -Math.min(1, (r.top + edge - d.y) / edge) * 14;
+		else if (d.y > r.bottom - edge) v = Math.min(1, (d.y - (r.bottom - edge)) / edge) * 14;
 		if (v) {
 			this.scroller.scrollTop += v;
 			if (this.drag) this.retarget();
@@ -914,7 +921,8 @@ export class Weave {
 		this.root.classList.remove(K("is-dragging"));
 		this.render(cancel);
 		if (did) this.host.save(this.state);
-		const dest = this.board.querySelector<HTMLElement>(Q(".card") + `[data-id="${d.id}"]`);
+		const sel = Q(".card") + `[data-id="${d.id}"]`;
+		const dest = this.board.querySelector<HTMLElement>(sel) ?? this.shelf.querySelector<HTMLElement>(sel);
 		if (!dest || this.reduced) return void d.ghost.remove();
 		const r = dest.getBoundingClientRect(), o = this.root.getBoundingClientRect();
 		dest.style.visibility = "hidden";

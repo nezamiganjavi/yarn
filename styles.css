@@ -2149,9 +2149,7 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yg-wave { z-index: -1; }
 
 /* The basket: folds to one row of notes, and can be pinned to the top or bottom of the view.
-   A pinned basket sits in a band of the page's own ground, so the scenes slide under it and fade at its edge. */
-.yw-root { --dock-bg: var(--bg); --dock-pad: 12px; }
-.yw-root.yw-root[data-skin="resonance"] { --dock-bg: var(--yg-ground); --dock-pad: 8px; }
+   A pinned basket is a bar across the whole width of the weave, above or below the scrolling scenes. */
 .yw-root .yw-basket-head { width: 100%; border: 0; background: transparent; padding: 0; text-align: left; justify-content: flex-start; border-radius: 8px; gap: 2px; }
 .yw-root .yw-basket-head .yw-chev { pointer-events: none; display: inline-flex; align-items: center; justify-content: center; }
 .yw-root .yw-basket.yw-is-min .yw-basket-head .yw-chev { transform: rotate(-90deg); }
@@ -2159,18 +2157,26 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root .yw-basket.yw-is-min .yw-tray { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .yw-root .yw-basket.yw-is-min .yw-tray .yw-card { flex: 0 0 172px; touch-action: pan-x pan-y; }
 .yw-root .yw-basket.yw-is-min .yw-tray-empty { white-space: nowrap; }
-.yw-root .yw-dock { position: sticky; z-index: 5; background: var(--dock-bg); }
 /* A sticky box stops at the scroller's padding, so it is offset by that padding to sit flush with the view's edge. */
-.yw-root .yw-dock.yw-top { top: calc(-1 * var(--dock-pad)); margin-top: calc(-1 * var(--dock-pad)); padding-top: var(--dock-pad); }
-.yw-root .yw-dock.yw-bottom { bottom: calc(var(--yw-inset) - 96px); padding-bottom: var(--dock-pad); }
-.yw-root .yw-dock::after { content: ""; position: absolute; left: 0; right: 0; height: 14px; pointer-events: none; }
-.yw-root .yw-dock.yw-top::after { top: 100%; background: linear-gradient(var(--dock-bg), transparent); }
-.yw-root .yw-dock.yw-bottom::after { bottom: 100%; background: linear-gradient(transparent, var(--dock-bg)); }
-.yw-root .yw-dock .yw-basket:not(.yw-is-min) .yw-tray { max-height: min(38vh, 440px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 @container yw (max-width: 520px) {
 	.yw-root .yw-basket.yw-is-min .yw-tray .yw-card { flex-basis: 140px; }
-	.yw-root .yw-dock .yw-basket:not(.yw-is-min) .yw-tray { max-height: 30vh; }
 }
 /* Resonance: the notes' glow needs room inside a tray that scrolls, or its edges are cut off. */
-.yw-root.yw-root[data-skin="resonance"] .yw-basket.yw-is-min .yw-tray,
-.yw-root.yw-root[data-skin="resonance"] .yw-dock .yw-basket .yw-tray { padding: 6px 10px 16px; margin: -2px -10px -6px; }
+.yw-root.yw-root[data-skin="resonance"] .yw-basket.yw-is-min .yw-tray { padding: 6px 10px 16px; margin: -2px -10px -6px; }
+
+.yw-root .yw-shelf { flex: none; position: relative; z-index: 4; background: var(--chrome); }
+.yw-root .yw-shelf.yw-top { border-bottom: 1px solid var(--line); box-shadow: 0 6px 14px -12px rgba(30, 20, 60, .35); }
+.yw-root .yw-shelf.yw-bottom { border-top: 1px solid var(--line); box-shadow: 0 -6px 14px -12px rgba(30, 20, 60, .35); margin-bottom: var(--yw-inset); }
+.yw-root .yw-shelf .yw-basket { background: transparent; border-radius: 0; padding: 4px 14px 10px; gap: 4px; box-shadow: none; }
+.yw-root .yw-shelf .yw-tray { border: 0; padding: 2px 0 4px; }
+.yw-root .yw-shelf .yw-tray:has(.yw-tray-empty) { border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent); padding: 6px 10px; }
+.yw-root .yw-shelf .yw-basket:not(.yw-is-min) .yw-tray { max-height: min(34vh, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+@container yw (max-width: 520px) {
+	.yw-root .yw-shelf .yw-basket { padding: 2px 10px 8px; }
+	.yw-root .yw-shelf .yw-basket:not(.yw-is-min) .yw-tray { max-height: 28vh; }
+}
+.yw-root.yw-root[data-skin="resonance"] .yw-shelf { background: var(--yg-ground); border-color: var(--yg-hair); }
+.yw-root.yw-root[data-skin="resonance"] .yw-shelf.yw-top { box-shadow: 0 8px 18px -14px var(--yg-well-a); }
+.yw-root.yw-root[data-skin="resonance"] .yw-shelf.yw-bottom { box-shadow: 0 -8px 18px -14px var(--yg-well-a); }
+.yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-basket { padding: 4px 16px 6px; box-shadow: none; border: 0; border-image: none; background: transparent; }
+.yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-tray { padding: 6px 10px 16px; margin: 0 -10px; }
