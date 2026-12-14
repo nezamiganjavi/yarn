@@ -36,7 +36,7 @@ const dark = params.get("theme") === "dark";
 document.body.classList.add(dark ? "theme-dark" : "theme-light");
 const log = (msg: string) => ((document.getElementById("log") as HTMLElement).textContent = msg);
 
-const ui: WeaveUi = { skin: params.get("skin") ?? "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, showNumbers: params.get("nums") !== "off", defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" };
+const ui: WeaveUi = { skin: params.get("skin") ?? "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: (params.get("pin") as WeaveUi["basketPin"]) ?? "off", showNumbers: params.get("nums") !== "off", defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" };
 const defaults = { left: ui.defLeft, thread: ui.defThread, right: ui.defRight };
 const keyOf = (l: string) => l.toLowerCase();
 
@@ -60,7 +60,7 @@ const host: WeaveHost = {
 	openSource: () => log("open source note"),
 	save,
 	ui,
-	flags: {},
+	flags: params.get("bmin") ? { "basket:min": true } : {},
 	saveUi: () => log("ui saved"),
 	isDark: () => dark,
 	chromeHidden: false,
@@ -101,7 +101,7 @@ if (big > 0) {
 	};
 	const m = first.model;
 	const [L, R] = [m.lanes.find((l) => l.side === "L"), m.lanes.find((l) => l.side === "R")];
-	m.basket = Array.from({ length: 6 }, item);
+	m.basket = Array.from({ length: Number(params.get("basket")) || 6 }, item);
 	m.scenes = Array.from({ length: 4 }, (_, s) => ({
 		id: "gs" + s,
 		name: `Scene ${s + 1}`,
