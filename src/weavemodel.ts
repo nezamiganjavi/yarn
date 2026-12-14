@@ -17,6 +17,8 @@ export interface WScene {
 	name: string;
 	loose: WItem[];
 	beats: WBeat[];
+	/** Folded shut on the board. Kept in the note so it stays that way when the weave is reopened. */
+	collapsed?: boolean;
 }
 export interface WLane {
 	id: string;
@@ -138,6 +140,10 @@ export function parseWeave(body: string, d: WeaveDefaults): WeaveModel {
 			beat = null;
 			continue;
 		}
+		if (scene && /^collapsed\s*:\s*(yes|true)\s*$/i.test(raw.trim())) {
+			scene.collapsed = true;
+			continue;
+		}
 		const link = first(raw);
 		if (!link) continue;
 		const item = newItem(link);
@@ -164,6 +170,7 @@ export function serializeWeave(m: WeaveModel): string {
 	for (const it of m.basket) out.push(`~ ${l(it)}`);
 	for (const sc of m.scenes) {
 		out.push("", `## ${sc.name}`);
+		if (sc.collapsed) out.push("collapsed: yes");
 		for (const b of sc.beats) {
 			out.push(`- ${l(b.item)}`);
 			for (const lane of m.lanes) for (const it of b.sides[lane.id] ?? []) out.push(`    - (${lane.name.replace(/[()]/g, "")}) ${l(it)}`);

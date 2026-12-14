@@ -148,9 +148,26 @@ export class Weave {
 	constructor(parent: HTMLElement, host: WeaveHost, model: WeaveModel) {
 		this.host = host;
 		this.state = model;
+		this.adoptOldCollapsed();
 		this.root = el("div", "root", parent);
 		this.build();
 		this.restyle();
+	}
+
+	/** Collapsed scenes used to be kept in the plugin's settings; move them into the weave itself. */
+	private adoptOldCollapsed(): void {
+		const flags = this.host.flags;
+		const old = Object.keys(flags).filter((k) => k.startsWith("col:"));
+		if (!old.length) return;
+		let moved = false;
+		for (const sc of this.state.scenes)
+			if (flags["col:" + sc.name] && !sc.collapsed) {
+				sc.collapsed = true;
+				moved = true;
+			}
+		for (const k of old) delete flags[k];
+		this.host.saveUi();
+		if (moved) this.host.save(this.state);
 	}
 
 	/** True while a note is in the air; the host should not swap the model then. */
@@ -254,6 +271,9 @@ export class Weave {
 		this.undoBtn.addEventListener("click", () => {
 			const prev = this.undo.pop();
 			if (!prev) return;
+			// undo puts notes back, not folding: scenes stay open or collapsed as they are now
+			const now = new Map(this.state.scenes.map((sc) => [sc.id, !!sc.collapsed]));
+			for (const sc of prev.scenes) if (now.has(sc.id)) sc.collapsed = now.get(sc.id) || undefined;
 			this.state = prev;
 			this.changed();
 		});
@@ -443,9 +463,9 @@ export class Weave {
 	private sideItems(s: WeaveModel, b: WBeat): WItem[] {
 		return s.lanes.flatMap((l) => b.sides[l.id] ?? []);
 	}
-	private flag(kind: "min" | "col", sc: WScene): boolean {
+	private flag(kind: "min", sc: WScene): boolean {
 		const k = kind + ":" + sc.name;
-		return k in this.host.flags ? this.host.flags[k] : kind === "min" ? this.host.ui.looseDefaultMin : false;
+		return k in this.host.flags ? this.host.flags[k] : this.host.ui.looseDefaultMin;
 	}
 	/** A change made through a control: remember the old state, apply, redraw, save. */
 	private commit(fn: () => void): void {
@@ -548,7 +568,7 @@ export class Weave {
 		this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.");
 
 		state.scenes.forEach((sc, si) => {
-			const collapsed = this.flag("col", sc);
+			const collapsed = !!sc.collapsed;
 			const s = el("section", "scene" + (collapsed ? " is-collapsed" : ""), board);
 			s.dataset.si = String(si);
 			s.dataset.key = sc.id;
@@ -938,9 +958,13 @@ export class Weave {
 			const link = b.closest<HTMLElement>(Q(".card"))?.dataset.link;
 			if (link) this.host.open(link);
 		} else if (!sc) return;
-		else if (act === "collapse" || act === "loose-toggle") {
-			const kind = act === "collapse" ? "col" : "min";
-			this.host.flags[kind + ":" + sc.name] = !this.flag(kind, sc);
+		else if (act === "collapse") {
+			// saved with the weave, outside undo: folding a scene is not an edit to the arrangement
+			sc.collapsed = !sc.collapsed || undefined;
+			this.render(false);
+			this.host.save(this.state);
+		} else if (act === "loose-toggle") {
+			this.host.flags["min:" + sc.name] = !this.flag("min", sc);
 			this.host.saveUi();
 			this.render(false);
 		} else if (act === "remove-scene") {
@@ -962,10 +986,8 @@ export class Weave {
 			// scene names are how the file tells scenes apart
 			while (this.state.scenes.some((s) => s !== sc && s.name === name)) name += " 2";
 			const flags = this.host.flags;
-			for (const k of ["min:", "col:"]) {
-				if (k + sc.name in flags) flags[k + name] = flags[k + sc.name];
-				delete flags[k + sc.name];
-			}
+			if ("min:" + sc.name in flags) flags["min:" + name] = flags["min:" + sc.name];
+			delete flags["min:" + sc.name];
 			this.commit(() => (sc.name = name));
 		} else if (t.classList.contains(K("lane-name"))) this.commit(() => this.renameLane(t.dataset.lane || "", t.value));
 	}
