@@ -961,12 +961,12 @@ export class Weave {
 		else if (act === "collapse") {
 			// saved with the weave, outside undo: folding a scene is not an edit to the arrangement
 			sc.collapsed = !sc.collapsed || undefined;
-			this.render(false);
+			this.keepInPlace(sc.id, () => this.render(false));
 			this.host.save(this.state);
 		} else if (act === "loose-toggle") {
 			this.host.flags["min:" + sc.name] = !this.flag("min", sc);
+			this.keepInPlace(sc.id, () => this.render(false));
 			this.host.saveUi();
-			this.render(false);
 		} else if (act === "remove-scene") {
 			this.commit(() => {
 				for (const x of sc.beats) this.state.basket.push(x.item, ...this.sideItems(this.state, x));
@@ -975,6 +975,25 @@ export class Weave {
 			});
 			this.toast("Scene removed. Its notes are in the basket");
 		}
+	}
+
+	/**
+	 * Redraw without the view jumping: the scene's header stays where it was on screen, also if
+	 * the redraw briefly empties the board and the scroll position gets clamped to the top.
+	 */
+	private keepInPlace(key: string, redraw: () => void): void {
+		const head = () => this.board.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"] > ${Q(".zone-head")}`);
+		const sc = this.scroller, h = head();
+		if (!h) return redraw();
+		const top = sc.scrollTop, y = h.getBoundingClientRect().top;
+		redraw();
+		const fix = () => {
+			const n = head();
+			sc.scrollTop = n ? sc.scrollTop + n.getBoundingClientRect().top - y : top;
+		};
+		fix();
+		// Obsidian may still settle the layout a frame later
+		requestAnimationFrame(fix);
 	}
 
 	private onChange(e: Event): void {
