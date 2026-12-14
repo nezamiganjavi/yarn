@@ -171,6 +171,8 @@ export class Weave {
 	private loading = new Set<string>();
 	private ac = new AbortController();
 	private raf = 0;
+	/** Watches notes that their row can stretch taller (see fillStretched). */
+	private fill: ResizeObserver | null = null;
 	private reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 	constructor(parent: HTMLElement, host: WeaveHost, model: WeaveModel) {
@@ -269,6 +271,7 @@ export class Weave {
 
 	destroy(): void {
 		this.ac.abort();
+		this.fill?.disconnect();
 		cancelAnimationFrame(this.raf);
 		if (this.press) clearTimeout(this.press.timer);
 		this.root.remove();
@@ -670,6 +673,7 @@ export class Weave {
 			this.basket(this.shelf);
 		}
 
+		const stretchy: HTMLElement[] = [];
 		state.scenes.forEach((sc, si) => {
 			const collapsed = !!sc.collapsed;
 			const s = el("section", "scene" + (collapsed ? " is-collapsed" : ""), board);
@@ -708,6 +712,7 @@ export class Weave {
 			sc.beats.forEach((b, bi) => {
 				const r = el("div", "row" + (drag && drag.id === b.item.id ? " is-drag" : ""), rows);
 				const has = cols.map((c) => c.side !== "M" && (b.sides[c.id] ?? []).length > 0);
+				if (has.some(Boolean)) stretchy.push(r);
 				cols.forEach((c, ci) => {
 					if (c.side === "M") {
 						const m = el("div", "cell mid", r);
@@ -731,9 +736,42 @@ export class Weave {
 			if (ui.loosePos === "bottom") this.looseStrip(s, sc, si);
 		});
 		el("button", "add-scene", board, "+ Add scene").dataset.act = "add-scene";
+		this.fillStretched(stretchy);
 
 		if (before) this.flip(before);
 		this.undoBtn.disabled = !this.undo.length;
+	}
+
+	/** In skins where a note stretches to the height of its row (Snap), a thread note beside taller side
+	 * notes, or a side note beside a taller thread note, shows as many lines of its text as the extra
+	 * height holds, instead of three lines and a blank. Only rows with side notes are watched, and a
+	 * ResizeObserver reads card sizes after layout, so nothing is measured while the board is being built. */
+	private fillStretched(rows: HTMLElement[]): void {
+		this.fill?.disconnect();
+		if (this.root.dataset.skin !== "snap" || this.host.ui.density !== "peek" || !rows.length) return;
+		this.fill ??= new ResizeObserver((entries) => {
+			let lh = 0;
+			for (const e of entries) {
+				const c = e.target as HTMLElement, b = c.querySelector<HTMLElement>(Q(".b"));
+				if (!b || !c.isConnected || c.classList.contains(K("is-open"))) continue;
+				if (!c.classList.contains(K("fills"))) {
+					// all of it already shows: nothing more to give
+					if (b.scrollHeight <= b.clientHeight + 1) continue;
+					c.classList.add(K("fills"));
+				}
+				lh ||= parseFloat(getComputedStyle(b).lineHeight) || 17.75;
+				// the room under the title, down to the card's bottom padding
+				const room = e.contentRect.height + e.contentRect.top - b.offsetTop;
+				const n = String(Math.max(3, Math.floor((room + 1) / lh)));
+				if (b.style.getPropertyValue("--yw-lines") !== n) b.style.setProperty("--yw-lines", n);
+			}
+		});
+		for (const r of rows) {
+			for (const cell of Array.from(r.children)) {
+				const card = cell.classList.contains(K("mid")) ? cell.firstElementChild : cell.lastElementChild;
+				if (card) this.fill.observe(card);
+			}
+		}
 	}
 
 	private keyed(): HTMLElement[] {
