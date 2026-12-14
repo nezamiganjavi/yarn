@@ -610,10 +610,31 @@ export class Weave {
 		el("span", "zone-label", bh, "Basket · not placed yet");
 		el("span", "count", bh, String(state.basket.length));
 		const t = this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.");
-		// notes cut off at the far edge fade out, until the tray is scrolled to its end
+		// a note cut off by the edge of the basket fades out itself, from just before where it is cut
 		const edge = () => {
-			const end = min ? t.scrollLeft + t.clientWidth >= t.scrollWidth - 2 : t.scrollTop + t.clientHeight >= t.scrollHeight - 2;
-			t.classList.toggle(K("more"), !end);
+			const tr = t.getBoundingClientRect();
+			const lo = min ? tr.left : tr.top, hi = lo + (min ? t.clientWidth : t.clientHeight);
+			t.querySelectorAll<HTMLElement>(Q(".card")).forEach((c) => {
+				const r = c.getBoundingClientRect();
+				const start = min ? r.left : r.top, end = min ? r.right : r.bottom;
+				const vis = end > lo && start < hi;
+				const a = vis && start < lo - 1 ? Math.round(lo - start) : -1; // cut at the near edge: where it shows from
+				const b = vis && end > hi + 1 ? Math.round(hi - start) : -1; // cut at the far edge: how much shows
+				const key = a + "," + b;
+				if (key === c.dataset.cut) return;
+				c.dataset.cut = key;
+				const cut = a >= 0 || b >= 0;
+				c.classList.toggle(K("is-cut"), cut);
+				if (!cut) for (const k of ["--a", "--b", "--fa", "--fb"]) c.style.removeProperty(k);
+				else {
+					const size = Math.round(end - start), seen = (b >= 0 ? b : size) - Math.max(a, 0);
+					const f = Math.min(44, Math.max(8, seen / 2));
+					c.style.setProperty("--a", (a >= 0 ? a : -40) + "px");
+					c.style.setProperty("--fa", (a >= 0 ? f : 0) + "px");
+					c.style.setProperty("--b", (b >= 0 ? b : size + 40) + "px");
+					c.style.setProperty("--fb", (b >= 0 ? f : 0) + "px");
+				}
+			});
 		};
 		t.addEventListener("scroll", edge, { passive: true });
 		requestAnimationFrame(edge);
