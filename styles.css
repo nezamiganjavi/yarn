@@ -2087,3 +2087,9 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 
 /* a note opening out of the board: a sheet of the surface over the pane (see openFrom in feel.ts) */
 .yg-veil { position: fixed; z-index: 1000; pointer-events: none; background: var(--yg-surface); }
+
+/* numbers on the thread can be turned off (Weave options); Resonance keeps a small blank bead so notes still sit on the thread */
+.yw-root[data-nums="off"] .yw-num { display: none; }
+.yw-root.yw-root[data-skin="resonance"][data-nums="off"] .yw-num { display: block; top: 17px; left: -16px; min-width: 8px; width: 8px; height: 8px; font-size: 0; color: transparent; }
+.yw-root.yw-root[data-skin="resonance"][data-nums="off"] .yw-num::after { width: 8px; }
+.yw-root.yw-root[data-skin="resonance"][data-nums="off"] .yw-ghost .yw-num { display: none; }
