@@ -2,7 +2,7 @@
 // seed / parse / reconcile / save path as in Obsidian. Not shipped in the plugin.
 import { Weave, WeaveHost, WeaveUi } from "../src/weave";
 import { attachFeel } from "../src/feel";
-import { extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, WeaveModel } from "../src/weavemodel";
+import { extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, WItem, WeaveModel } from "../src/weavemodel";
 
 const BODIES: Record<string, string> = {
 	"He arrives early": "Walks the block twice. Buys a newspaper he can't read.",
@@ -89,6 +89,32 @@ Object.assign(window, {
 		weave.restyle();
 	},
 });
+// ?big=N: a long weave (4 scenes of N beats, with side notes and loose notes) for scrolling and speed checks.
+const big = Number(params.get("big"));
+if (big > 0) {
+	const texts = Object.values(BODIES);
+	let k = 0;
+	const item = (): WItem => {
+		const link = `Note ${++k}`;
+		BODIES[link] = texts[k % texts.length];
+		return { id: "g" + k, link };
+	};
+	const m = first.model;
+	const [L, R] = [m.lanes.find((l) => l.side === "L"), m.lanes.find((l) => l.side === "R")];
+	m.basket = Array.from({ length: 6 }, item);
+	m.scenes = Array.from({ length: 4 }, (_, s) => ({
+		id: "gs" + s,
+		name: `Scene ${s + 1}`,
+		loose: Array.from({ length: 3 }, item),
+		beats: Array.from({ length: big }, (_, b) => {
+			const sides: Record<string, WItem[]> = {};
+			if (L && b % 2 === 0) sides[L.id] = Array.from({ length: 1 + (b % 4 === 0 ? 1 : 0) }, item);
+			if (R && b % 3 === 0) sides[R.id] = [item()];
+			return { item: item(), sides };
+		}),
+	}));
+	weave.setModel(m);
+}
 // ?skin=resonance: give it the palette scope and motion layer, as WeaveView.syncTheme does in Obsidian.
 if (ui.skin === "resonance") {
 	const app = document.getElementById("app") as HTMLElement;

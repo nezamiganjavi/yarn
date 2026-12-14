@@ -2021,7 +2021,8 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 @media (hover: hover) {
 	.yw-root.yw-root[data-skin="resonance"]:not(.yw-is-dragging) .yw-card:hover { --g: 1; transition: --l 360ms var(--yg-flow), --g 1000ms cubic-bezier(.25, .3, .3, 1) 200ms; }
 }
-.yw-root.yw-root[data-skin="resonance"] .yw-card.yw-is-pressing { --g: .2; transition: transform 160ms ease, --l 160ms ease, --g 160ms ease; }
+/* the press-in waits a moment (80ms), so a finger that lands on a note only to scroll never starts it */
+.yw-root.yw-root[data-skin="resonance"] .yw-card.yw-is-pressing { --g: .2; transition: transform 160ms ease, --l 160ms ease 80ms, --g 160ms ease 80ms; }
 .yw-root.yw-root[data-skin="resonance"] .yw-card.yw-is-slot { --l: 0 !important; --g: 0 !important; translate: none; }
 /* weave: give the glow room inside the scrolling loom and the tray so it is not cut */
 .yw-root.yw-root[data-skin="resonance"] .yw-loom { padding: 12px 30px 40px; margin: -12px -30px -34px; }
@@ -2093,3 +2094,44 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"][data-nums="off"] .yw-num { display: block; top: 17px; left: -16px; min-width: 8px; width: 8px; height: 8px; font-size: 0; color: transparent; }
 .yw-root.yw-root[data-skin="resonance"][data-nums="off"] .yw-num::after { width: 8px; }
 .yw-root.yw-root[data-skin="resonance"][data-nums="off"] .yw-ghost .yw-num { display: none; }
+
+/* The pressed-in shading drawn once (see "the pressed-in shading" in feel.ts). While the weave carries .yg-baked,
+   a resting note and every scene take their inner shade from a small nine-slice picture instead of wide inset
+   shadows, so scrolling only has to stretch a picture (feel.ts supplies the two pictures as border-image-source
+   for these same selectors). The picture is the note exactly at rest. --bk says whether it is showing: the moment
+   a note is touched by the pointer, pressed or carried, --bk drops to 0 and the real inset shadows take over at
+   the same strength, so every motion is drawn as before; --bk returns only once the note has settled again. */
+@property --bk { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.yw-root.yw-root[data-skin="resonance"].yg-baked .yw-card {
+	--bk: 1;
+	--yg-note: inset 1px 1px 1px color-mix(in oklab, var(--yg-lip) calc((38% - 38% * var(--l)) * (1 - var(--bk))), transparent), var(--yg-rim),
+		inset 2px 2px 4px color-mix(in oklab, var(--yg-well-a) calc((45% - 45% * var(--l)) * (1 - var(--bk))), transparent), inset 8px 8px 20px -6px color-mix(in oklab, var(--yg-well-a) calc((100% - 100% * var(--l)) * (1 - var(--bk))), transparent), inset -7px -7px 18px -6px color-mix(in oklab, var(--yg-well-b) calc((100% - 100% * var(--l)) * (1 - var(--bk))), transparent),
+		var(--yg-glow);
+	border: 0 solid transparent;
+	border-image-slice: calc(18 * var(--yg-bk-k)) calc(13 * var(--yg-bk-k)) calc(13 * var(--yg-bk-k)) calc(20 * var(--yg-bk-k));
+	border-image-width: calc(18px * var(--bk)) calc(13px * var(--bk)) calc(13px * var(--bk)) calc(20px * var(--bk));
+	transition: --l 360ms var(--yg-flow), --g 360ms ease, --bk 0s linear 360ms;
+}
+@media (hover: hover) {
+	.yw-root.yw-root[data-skin="resonance"].yg-baked:not(.yw-is-dragging) .yw-card:hover { --bk: 0; transition: --l 360ms var(--yg-flow), --g 1000ms cubic-bezier(.25, .3, .3, 1) 200ms, --bk 0s; }
+}
+.yw-root.yw-root[data-skin="resonance"].yg-baked .yw-card.yw-is-pressing { --bk: 0; transition: transform 160ms ease, --l 160ms ease 80ms, --g 160ms ease 80ms, --bk 0s; }
+.yw-root.yw-root[data-skin="resonance"].yg-baked .yw-card.yw-is-slot, .yw-root.yw-root[data-skin="resonance"].yg-baked .yw-ghost { --bk: 0; border-image-source: none; }
+.yw-root.yw-root[data-skin="resonance"].yg-baked .yw-basket, .yw-root.yw-root[data-skin="resonance"].yg-baked .yw-scene {
+	box-shadow: none;
+	border: 0 solid transparent;
+	border-image-slice: calc(26 * var(--yg-bk-k));
+	border-image-width: 26px;
+}
+
+/* Stacking, same picture in a cheaper order. A note used to sit on its own level (z-index 1) above the thread
+   channel on level 0; the browser then has to interleave every note with everything on the level below each time
+   it re-plans the page (while a note is carried, lands or opens), and that was several times the cost of the
+   Basic look. Here the notes stay on the default level, in page order as before, and the things that must stay
+   beneath them go below instead: the channel, then the bridges and the landing wave. Each loom keeps those
+   negative levels to itself, so they stay above the scene's own surface. */
+.yw-root.yw-root[data-skin="resonance"] .yw-loom { isolation: isolate; }
+.yw-root.yw-root[data-skin="resonance"] .yw-card:not(.yw-ghost) { z-index: auto; }
+.yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-mid::before { z-index: -2; }
+.yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-bridge::after { z-index: -1; }
+.yw-root.yw-root[data-skin="resonance"] .yg-wave { z-index: -1; }
