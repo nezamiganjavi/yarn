@@ -628,11 +628,12 @@ export class Weave {
 				if (!cut) for (const k of ["--a", "--b", "--fa", "--fb"]) c.style.removeProperty(k);
 				else {
 					const size = Math.round(end - start), seen = (b >= 0 ? b : size) - Math.max(a, 0);
-					const f = Math.min(44, Math.max(8, seen / 2));
+					// the fade grows with how much of the note is hidden, so it eases in as the note meets the edge
+					const fade = (hidden: number) => Math.round(Math.min(44, seen / 2, hidden * 1.5));
 					c.style.setProperty("--a", (a >= 0 ? a : -40) + "px");
-					c.style.setProperty("--fa", (a >= 0 ? f : 0) + "px");
+					c.style.setProperty("--fa", (a >= 0 ? fade(a) : 0) + "px");
 					c.style.setProperty("--b", (b >= 0 ? b : size + 40) + "px");
-					c.style.setProperty("--fb", (b >= 0 ? f : 0) + "px");
+					c.style.setProperty("--fb", (b >= 0 ? fade(size - b) : 0) + "px");
 				}
 			});
 		};
