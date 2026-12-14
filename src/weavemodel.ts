@@ -177,7 +177,8 @@ export function serializeWeave(m: WeaveModel): string {
 
 /**
  * Make the weave hold exactly the notes the note links to: drop the ones no longer linked,
- * put newly linked ones in the basket. `keyOf` says when two links mean the same note.
+ * put newly linked ones in the basket. `keyOf` says when two links mean the same note; a kept
+ * note takes the link text the note uses now, so a renamed note keeps its place.
  * Returns true if anything changed.
  */
 export function reconcile(m: WeaveModel, links: FoundLink[], keyOf: (link: string) => string): boolean {
@@ -189,8 +190,15 @@ export function reconcile(m: WeaveModel, links: FoundLink[], keyOf: (link: strin
 		arr.filter((it) => {
 			const k = keyOf(it.link);
 			const ok = wanted.has(k) && !seen.has(k);
-			if (ok) seen.add(k);
-			else changed = true;
+			if (ok) {
+				seen.add(k);
+				// same note, written differently (e.g. renamed since): keep its place, take the note's spelling
+				const link = wanted.get(k) as string;
+				if (it.link !== link) {
+					it.link = link;
+					changed = true;
+				}
+			} else changed = true;
 			return ok;
 		});
 	m.basket = keep(m.basket);
