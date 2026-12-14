@@ -1106,7 +1106,15 @@ class WeaveView extends ItemView {
 				const pv = buildPreview(await this.app.vault.cachedRead(d), d.basename, 12);
 				return pv.lines.map((l) => (l.kind === "bullet" ? "• " : l.kind === "task" ? (l.done ? "☑ " : "☐ ") : "") + l.text).join("\n") + (pv.truncated ? " …" : "");
 			},
+			// the board's search index: notes it has already read are free, and what is read here helps the board too
 			searchText: async (link) => {
+				const d = this.dest(link);
+				if (!d) return "";
+				const note = { id: d.path, title: d.basename, mtime: d.stat.mtime };
+				if (!p.searchIndex.has(note)) await p.searchIndex.fill([note]);
+				return p.searchIndex.text(note) ?? "";
+			},
+			noteText: async (link) => {
 				const d = this.dest(link);
 				return d ? this.app.vault.cachedRead(d) : "";
 			},

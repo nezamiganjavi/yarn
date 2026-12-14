@@ -56,6 +56,9 @@ const host: WeaveHost = {
 	title: "A Portrait of Lalka by Milād",
 	info: (link) => ({ title: /^\d{4}-/.test(link) ? "" : link, missing: !(link in BODIES) }),
 	read: async (link) => BODIES[link] ?? "",
+	// like the plugin's search index: title and text in lowercase
+	searchText: async (link) => (link + "\n" + (BODIES[link] ?? "")).toLowerCase(),
+	noteText: async (link) => BODIES[link] ?? "",
 	open: (link) => log("open " + link),
 	openSource: () => log("open source note"),
 	save,

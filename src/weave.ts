@@ -24,8 +24,11 @@ export interface WeaveHost {
 	info(link: string): { title: string; missing: boolean };
 	/** Plain-text preview of the linked note. */
 	read(link: string): Promise<string>;
-	/** Optional: the linked note's whole text, for finding notes by what they say (the preview is searched otherwise). */
+	/** Optional: the linked note's text in lowercase, for finding notes by what they say. In Obsidian this is the
+	 * board's own search index, so notes it has already read cost nothing (the preview is searched otherwise). */
 	searchText?(link: string): Promise<string>;
+	/** Optional: the linked note's whole text as written, for the line shown under a search result. */
+	noteText?(link: string): Promise<string>;
 	open(link: string): void;
 	openSource?(): void;
 	/** Called after every change the user makes. */
@@ -216,8 +219,10 @@ export class Weave {
 	private findList!: HTMLElement;
 	private findHits: Place[] = [];
 	private findSel = 0;
-	/** Each linked note's text for searching, read once per weave (cleared with refreshTexts). */
-	private hay = new Map<string, { raw: string; f: string; map: number[] }>();
+	/** Each linked note's text for searching, lowercase and without accents (cleared with refreshTexts). */
+	private hay = new Map<string, string>();
+	/** Notes' text as written, for the line under a result; read only for results that show one. */
+	private raws = new Map<string, { raw: string; f: string; map: number[] } | null>();
 	private hayRun = 0;
 	/** The note just found: it is lit up for a moment where it sits. */
 	private found: { id: string; timer: number } | null = null;
@@ -283,6 +288,7 @@ export class Weave {
 	refreshTexts(): void {
 		this.texts.clear();
 		this.hay.clear();
+		this.raws.clear();
 		if (!this.drag) this.render(false);
 	}
 
@@ -1371,18 +1377,21 @@ export class Weave {
 	private async loadHay(): Promise<void> {
 		const run = ++this.hayRun;
 		const links = [...new Set(this.places().map((p) => p.link))].filter((l) => !this.hay.has(l));
-		const read = this.host.searchText ?? this.host.read;
+		const host = this.host;
 		for (let i = 0; i < links.length; i += 24) {
 			await Promise.all(
 				links.slice(i, i + 24).map(async (l) => {
-					let md = "";
 					try {
-						md = await read.call(this.host, l);
+						if (host.searchText) this.hay.set(l, (await host.searchText(l)).normalize("NFD").replace(/\p{M}/gu, ""));
+						else {
+							const raw = plain(await host.read(l));
+							const fr = fold(raw);
+							this.raws.set(l, { raw, ...fr });
+							this.hay.set(l, fr.f);
+						}
 					} catch {
-						md = "";
+						this.hay.set(l, "");
 					}
-					const raw = plain(md);
-					this.hay.set(l, { raw, ...fold(raw) });
 				}),
 			);
 			if (run !== this.hayRun) return;
@@ -1406,7 +1415,7 @@ export class Weave {
 		const whole = terms.join(" ");
 		const scored: Array<{ p: Place; score: number; n: number }> = [];
 		all.forEach((p, n) => {
-			const t = foldText(p.title), h = this.hay.get(p.link)?.f ?? "";
+			const t = foldText(p.title), h = this.hay.get(p.link) ?? "";
 			if (!terms.every((w) => t.includes(w) || h.includes(w))) return;
 			scored.push({ p, n, score: t === whole ? -1 : t.startsWith(whole) ? 0 : terms.every((w) => t.includes(w)) ? 1 : 2 });
 		});
@@ -1426,23 +1435,39 @@ export class Weave {
 			row.setAttribute("role", "option");
 			this.marked(el("div", "find-title", row), p.title, terms);
 			el("div", "find-where", row, p.where);
-			const h = this.hay.get(p.link);
-			if (score === 2 && h) {
-				// the words that matched only in the note's text, with a little around them
-				const ft = foldText(p.title);
-				const w = terms.find((x) => !ft.includes(x)) ?? terms[0];
-				const at = h.f.indexOf(w);
-				if (at >= 0) {
-					const ri = h.map[at];
-					let a = Math.max(0, ri - 36);
-					if (a > 0) a = h.raw.indexOf(" ", a) + 1 || a;
-					const snip = (a > 0 ? "…" : "") + h.raw.slice(a, a + 110).trim() + (a + 110 < h.raw.length ? "…" : "");
-					this.marked(el("div", "find-snip", row), snip, terms);
-				}
-			}
+			if (score === 2) this.snippet(row, p, terms);
 		});
 		if (n > 60) el("div", "find-note", list, `${n - 60} more. Type a bit more to narrow it down.`);
 		this.markSel();
+	}
+
+	/** Under a result that matched only by its text: the words that matched, with a little around them. */
+	private snippet(row: HTMLElement, p: Place, terms: string[]): void {
+		const box = el("div", "find-snip", row);
+		const fill = (h: { raw: string; f: string; map: number[] } | null | undefined) => {
+			if (!h) return void box.remove();
+			const ft = foldText(p.title);
+			const w = terms.find((x) => !ft.includes(x)) ?? terms[0];
+			const at = h.f.indexOf(w);
+			if (at < 0) return void box.remove();
+			let a = Math.max(0, h.map[at] - 36);
+			if (a > 0) a = h.raw.indexOf(" ", a) + 1 || a;
+			const snip = (a > 0 ? "…" : "") + h.raw.slice(a, a + 110).trim() + (a + 110 < h.raw.length ? "…" : "");
+			this.marked(box, snip, terms);
+		};
+		if (this.raws.has(p.link)) return fill(this.raws.get(p.link));
+		const read = this.host.noteText;
+		if (!read) return void box.remove();
+		// read just this note as written (the search index keeps it in lowercase), then fill the line in
+		void read.call(this.host, p.link).then(
+			(md) => {
+				const raw = plain(md);
+				const h = { raw, ...fold(raw) };
+				this.raws.set(p.link, h);
+				if (box.isConnected) fill(h);
+			},
+			() => this.raws.set(p.link, null),
+		);
 	}
 
 	private markSel(): void {
