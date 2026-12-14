@@ -63,6 +63,7 @@ A weave arranges the notes that one note links to. It is meant for a workspace n
 - **Side lanes.** Drop a note left or right of a beat to tie it to that beat. It travels with the beat. Lanes can be added, removed and renamed under **Options**. The eye button at the top right hides the side lanes to save room on a phone, without removing their notes; a thread note with hidden side notes shows a small coloured tab on that edge. Each weave remembers whether its side lanes are hidden.
 - **Loose strip and basket.** Each scene has a strip for notes that belong to no particular beat. The basket at the top holds notes that are not placed yet.
 - **Reading.** Cards show the start of each note. Tap a card to read more, and use **Open note** on an opened card to go to the note.
+- **Numbers.** Beats on the thread are numbered. Untick **Number the notes on the thread** under **Options** or in settings to hide the numbers.
 - **Looks.** Yarn, Indigo, Margin, Snap and Quiet, under **Options** or in settings.
 
 ### How a weave follows its note
@@ -71,6 +72,7 @@ The weave always holds exactly the notes its note links to:
 
 - Add a `[[link]]` to the note and that note appears in the weave's basket.
 - Remove a link from the note and that note leaves the weave.
+- Rename or move a linked note and it keeps its place in the weave.
 - Links inside code blocks, embeds (`![[...]]`) and links to files that are not notes are ignored.
 
 The first time you weave a note, Yarn follows the shape the note already has. Links under a heading, or on a line like `Scene 2: [[A]], [[B]]`, become that scene's thread in the same order. Other links go to the basket.
@@ -133,7 +135,7 @@ If your vault syncs from a computer (Syncthing, Obsidian Sync with plugin syncin
 - **Long label chips**: a label too long for its card fades out at the edge (the default) or ends in "…".
 - **+ button colour**: nine presets plus the theme accent, or any colour from the picker. The + sign switches between white and dark automatically so it stays readable.
 - **Global theme**: Basic (follows your Obsidian theme) or Resonance, with its palette and whether the search bar and + button fade after a few idle seconds.
-- **Weaves**: the look, the default lanes for new weaves, and where each scene keeps its loose strip.
+- **Weaves**: the look, the default lanes for new weaves, where each scene keeps its loose strip, and whether thread notes are numbered.
 
 ## Development
 
