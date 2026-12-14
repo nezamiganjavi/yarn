@@ -8,6 +8,8 @@ export interface WeaveUi {
 	density: "titles" | "peek";
 	loosePos: "top" | "bottom";
 	looseDefaultMin: boolean;
+	/** Keep the basket in view while the scenes scroll: at the top, at the bottom, or not at all. */
+	basketPin: "off" | "top" | "bottom";
 	/** Number the beats along the thread (1, 2, 3...). Off hides the numbers. */
 	showNumbers: boolean;
 	/** Defaults for new weaves: comma-separated lane names. */
@@ -85,6 +87,8 @@ const Q = (sel: string) => sel.replace(/\.(?=[a-zA-Z])/g, ".yw-");
 const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 
 const SIDES = "sides:hidden";
+/** Per weave: the basket is folded down to one row of notes. */
+const BASKET_MIN = "basket:min";
 const SVG = "http://www.w3.org/2000/svg";
 
 /** A plain line eye (open, or struck through when the lanes are hidden), drawn in currentColor. */
@@ -360,6 +364,20 @@ export class Weave {
 		el("button", "btn small", add, "+ Lane on the right").addEventListener("click", () => this.commit(() => this.state.lanes.push(newLane("New lane", "R"))));
 		el("p", "", o, "Removing a lane moves its notes to each scene's loose strip. You can also rename a lane by tapping its name above a scene.");
 
+		el("h3", "", o, "Basket");
+		const pin = el("div", "seg", el("div", "opt-row", o));
+		for (const v of ["off", "top", "bottom"] as const) {
+			const b = el("button", "", pin, v === "off" ? "Not pinned" : v === "top" ? "Pin to top" : "Pin to bottom");
+			b.dataset.basketPin = v;
+			b.addEventListener("click", () => {
+				ui.basketPin = v;
+				this.host.saveUi();
+				this.syncControls();
+				this.render(false);
+			});
+		}
+		el("p", "", o, "A pinned basket stays in view while the scenes scroll. Tap its name to fold it to one row of notes; each weave remembers that.");
+
 		el("h3", "", o, "Loose strip");
 		const pos = el("div", "seg", el("div", "opt-row", o));
 		for (const v of ["top", "bottom"] as const) {
@@ -413,6 +431,7 @@ export class Weave {
 		press("[data-density]", (b) => b.dataset.density === ui.density);
 		press("[data-skin]:not(." + K("root") + ")", (b) => b.dataset.skin === (ui.skin || "yarn"));
 		press("[data-loose-pos]", (b) => b.dataset.loosePos === ui.loosePos);
+		press("[data-basket-pin]", (b) => b.dataset.basketPin === (ui.basketPin || "off"));
 		const chk = this.root.querySelector<HTMLInputElement>('[data-role="loose-min"]');
 		if (chk) chk.checked = ui.looseDefaultMin;
 		const nums = this.root.querySelector<HTMLInputElement>('[data-role="nums"]');
@@ -545,6 +564,24 @@ export class Weave {
 		if (!min) this.tray(w, sc.loose, "Drop notes here.");
 	}
 
+	/** The notes not placed yet. Pinned, it sits in a band that sticks to the top or bottom of the view;
+	 * folded, it shows one row of notes that scrolls sideways. */
+	private basket(board: HTMLElement, pin: "off" | "top" | "bottom"): void {
+		const { state } = this;
+		const min = !!this.host.flags[BASKET_MIN];
+		const parent = pin === "off" ? board : el("div", "dock " + pin, board);
+		const bk = el("section", "basket" + (min ? " is-min" : ""), parent);
+		bk.dataset.key = "basket";
+		const bh = el("button", "zone-head basket-head", bk);
+		bh.dataset.act = "basket-toggle";
+		bh.setAttribute("aria-expanded", String(!min));
+		bh.title = min ? "Show all notes in the basket" : "Fold the basket to one row";
+		el("span", "chev", bh, "▼");
+		el("span", "zone-label", bh, "Basket · not placed yet");
+		el("span", "count", bh, String(state.basket.length));
+		this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.");
+	}
+
 	private render(animate: boolean): void {
 		const { state, board, drag } = this;
 		const ui = this.host.ui;
@@ -560,12 +597,8 @@ export class Weave {
 		const total = state.basket.length + state.scenes.reduce((n, sc) => n + sc.loose.length + sc.beats.length, 0);
 		if (!total && !state.scenes.length) el("p", "empty", board, "This note doesn't link to any notes yet. Add [[links]] to it and they will show up here, ready to arrange.");
 
-		const bk = el("section", "basket", board);
-		bk.dataset.key = "basket";
-		const bh = el("div", "zone-head", bk);
-		el("span", "zone-label", bh, "Basket · not placed yet");
-		el("span", "count", bh, String(state.basket.length));
-		this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.");
+		const pin = ui.basketPin || "off";
+		if (pin !== "bottom") this.basket(board, pin);
 
 		state.scenes.forEach((sc, si) => {
 			const collapsed = !!sc.collapsed;
@@ -624,6 +657,7 @@ export class Weave {
 			if (ui.loosePos === "bottom") this.looseStrip(s, sc, si);
 		});
 		el("button", "add-scene", board, "+ Add scene").dataset.act = "add-scene";
+		if (pin === "bottom") this.basket(board, pin);
 
 		if (before) this.flip(before);
 		this.undoBtn.disabled = !this.undo.length;
@@ -715,7 +749,8 @@ export class Weave {
 		const drag = this.drag as Drag;
 		const FREE = Q(".card:not(.is-carried)");
 		const bk = this.board.querySelector(Q(".basket")) as HTMLElement;
-		if (y < bk.getBoundingClientRect().bottom + 4) return { type: "basket", index: this.flowIndex(bk.querySelector(Q(".tray")) as Element, x, y) };
+		const br = bk.getBoundingClientRect();
+		if (this.host.ui.basketPin === "bottom" ? y > br.top - 4 : y < br.bottom + 4) return { type: "basket", index: this.flowIndex(bk.querySelector(Q(".tray")) as Element, x, y) };
 		let best: HTMLElement | null = null, bd = Infinity;
 		this.board.querySelectorAll<HTMLElement>(Q(".scene")).forEach((s) => {
 			const r = s.getBoundingClientRect();
@@ -814,9 +849,22 @@ export class Weave {
 		// a note picked up near the edge shouldn't start the page moving until it has travelled a bit
 		if (!d.armed) return void (d.armed = Math.hypot(d.x - d.sx, d.y - d.sy) > 28);
 		const r = this.scroller.getBoundingClientRect(), edge = 56;
+		let top = r.top, bottom = r.bottom;
+		// a pinned basket covers one edge: the page scrolls from the edge of the scenes instead, and over the basket it holds still
+		const dock = this.board.querySelector<HTMLElement>(Q(".dock"));
+		if (dock) {
+			const dr = dock.getBoundingClientRect();
+			if (dock.classList.contains(K("top")) && dr.top <= r.top + 1) {
+				if (d.y < dr.bottom) return;
+				top = dr.bottom;
+			} else if (dock.classList.contains(K("bottom")) && dr.bottom >= r.bottom - 1) {
+				if (d.y > dr.top) return;
+				bottom = dr.top;
+			}
+		}
 		let v = 0;
-		if (d.y < r.top + edge) v = -Math.min(1, (r.top + edge - d.y) / edge) * 14;
-		else if (d.y > r.bottom - edge) v = Math.min(1, (d.y - (r.bottom - edge)) / edge) * 14;
+		if (d.y < top + edge) v = -Math.min(1, (top + edge - d.y) / edge) * 14;
+		else if (d.y > bottom - edge) v = Math.min(1, (d.y - (bottom - edge)) / edge) * 14;
 		if (v) {
 			this.scroller.scrollTop += v;
 			this.retarget();
@@ -954,6 +1002,10 @@ export class Weave {
 			let n = this.state.scenes.length + 1;
 			while (this.state.scenes.some((s) => s.name === "Scene " + n)) n++;
 			this.commit(() => this.state.scenes.push(newScene("Scene " + n)));
+		} else if (act === "basket-toggle") {
+			this.host.flags[BASKET_MIN] = !this.host.flags[BASKET_MIN];
+			this.host.saveUi();
+			this.render(true);
 		} else if (act === "open") {
 			const link = b.closest<HTMLElement>(Q(".card"))?.dataset.link;
 			if (link) this.host.open(link);

@@ -138,7 +138,7 @@ const DEFAULTS: YarnSettings = {
 	pullTags: false,
 	pullProps: false,
 	pullPropNames: "created",
-	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, showNumbers: true, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
+	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: "off", showNumbers: true, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
 	weaveFlags: {},
 };
 
@@ -1463,6 +1463,15 @@ class YarnSettingTab extends PluginSettingTab {
 			.setName("Default lanes right of the thread")
 			.setDesc("For new weaves. Comma separated; leave empty for none.")
 			.addText((t) => t.setValue(w.defRight).onChange(async (v) => ((w.defRight = v), await saveWeave())));
+		new Setting(containerEl)
+			.setName("Pin the basket")
+			.setDesc("Keeps the basket in view at the top or bottom of a weave while the scenes scroll.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ off: "Not pinned", top: "Pin to top", bottom: "Pin to bottom" })
+					.setValue(w.basketPin)
+					.onChange(async (v) => ((w.basketPin = v as WeaveUi["basketPin"]), await saveWeave())),
+			);
 		new Setting(containerEl)
 			.setName("Loose strip")
 			.setDesc("Where each scene keeps its loose notes.")
