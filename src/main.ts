@@ -139,7 +139,7 @@ const DEFAULTS: YarnSettings = {
 	pullTags: false,
 	pullProps: false,
 	pullPropNames: "created",
-	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: "off", showNumbers: true, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
+	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: "off", trayRows: "full", showNumbers: true, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
 	weaveFlags: {},
 };
 
@@ -1500,6 +1500,15 @@ class YarnSettingTab extends PluginSettingTab {
 					.addOptions({ off: "Not pinned", top: "Pin to top", bottom: "Pin to bottom" })
 					.setValue(w.basketPin)
 					.onChange(async (v) => ((w.basketPin = v as WeaveUi["basketPin"]), await saveWeave())),
+			);
+		new Setting(containerEl)
+			.setName("Open basket and loose strips show")
+			.setDesc("All their notes, or one row you scroll sideways. Closing either hides its notes.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ full: "All their notes", one: "One row" })
+					.setValue(w.trayRows)
+					.onChange(async (v) => ((w.trayRows = v as WeaveUi["trayRows"]), await saveWeave())),
 			);
 		new Setting(containerEl)
 			.setName("Loose strip")

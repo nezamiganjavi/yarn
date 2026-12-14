@@ -1145,6 +1145,10 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root .yw-card .yw-t { font-family: var(--font-title); font-weight: 600; font-size: calc(13.5px * var(--title-scale)); line-height: 1.25; overflow-wrap: anywhere; color: var(--title); }
 .yw-root .yw-card .yw-b { margin-top: 4px; font-size: 12.5px; line-height: 1.42; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .yw-root .yw-titles .yw-card:not(.yw-is-open) .yw-b { display: none; }
+/* a note stretched by its row (Snap) lets its preview run into the extra height; weave.ts sets the line count.
+   Size containment keeps the longer preview from making the row itself taller. */
+.yw-root .yw-card.yw-fills:not(.yw-is-open) { display: flex; flex-direction: column; }
+.yw-root .yw-card.yw-fills:not(.yw-is-open) .yw-b { flex: 1 0 auto; contain: size; contain-intrinsic-height: 3lh; -webkit-line-clamp: var(--yw-lines, 3); max-height: calc(var(--yw-lines, 3) * 1lh); }
 .yw-root .yw-card.yw-is-open .yw-b { display: block; color: var(--fg); }
 .yw-root .yw-card .yw-open { display: none; margin-top: 8px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12px; padding: 5px 11px; }
 .yw-root .yw-card.yw-is-open .yw-open { display: inline-block; }
@@ -2223,15 +2227,15 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root .yw-basket-head .yw-chev { pointer-events: none; display: inline-flex; align-items: center; justify-content: center; }
 .yw-root .yw-basket.yw-is-min .yw-basket-head .yw-chev { transform: rotate(-90deg); }
 .yw-root .yw-basket-head:hover .yw-zone-label { color: var(--fg); }
-.yw-root .yw-basket.yw-is-min .yw-tray { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
-.yw-root .yw-basket.yw-is-min .yw-tray .yw-card { flex: 0 0 172px; touch-action: pan-x pan-y; }
-.yw-root .yw-basket.yw-is-min .yw-tray-empty { white-space: nowrap; }
+.yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray .yw-card { flex: 0 0 172px; touch-action: pan-x pan-y; }
+.yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray-empty { white-space: nowrap; }
 /* A sticky box stops at the scroller's padding, so it is offset by that padding to sit flush with the view's edge. */
 @container yw (max-width: 520px) {
-	.yw-root .yw-basket.yw-is-min .yw-tray .yw-card { flex-basis: 140px; }
+	.yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray .yw-card { flex-basis: 140px; }
 }
 /* Resonance: the notes' glow needs room inside a tray that scrolls, or its edges are cut off. */
-.yw-root.yw-root[data-skin="resonance"] .yw-basket.yw-is-min .yw-tray { padding: 6px 10px 16px; margin: -2px -10px -6px; }
+.yw-root.yw-root[data-skin="resonance"][data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray { padding: 6px 10px 16px; margin: -2px -10px -6px; }
 
 .yw-root .yw-shelf { flex: none; position: relative; z-index: 4; background: var(--chrome); }
 .yw-root .yw-shelf.yw-top { border-bottom: 1px solid var(--line); box-shadow: 0 6px 14px -12px rgba(30, 20, 60, .35); }
@@ -2239,10 +2243,10 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root .yw-shelf .yw-basket { background: transparent; border-radius: 0; padding: 4px 14px 10px; gap: 4px; box-shadow: none; }
 .yw-root .yw-shelf .yw-tray { border: 0; padding: 2px 0 4px; }
 .yw-root .yw-shelf .yw-tray:has(.yw-tray-empty) { border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent); padding: 6px 10px; }
-.yw-root .yw-shelf .yw-basket:not(.yw-is-min) .yw-tray { max-height: min(34vh, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.yw-root:not([data-rows="one"]) .yw-shelf .yw-basket .yw-tray { max-height: min(34vh, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 @container yw (max-width: 520px) {
 	.yw-root .yw-shelf .yw-basket { padding: 2px 10px 8px; }
-	.yw-root .yw-shelf .yw-basket:not(.yw-is-min) .yw-tray { max-height: 28vh; }
+	.yw-root:not([data-rows="one"]) .yw-shelf .yw-basket .yw-tray { max-height: 28vh; }
 }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf { background: var(--yg-ground); border-color: var(--yg-hair); }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf.yw-top { box-shadow: 0 8px 18px -14px var(--yg-well-a); }
@@ -2250,12 +2254,10 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-basket { padding: 4px 16px 6px; box-shadow: none; border: 0; border-image: none; background: transparent; }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-tray { padding: 6px 10px 16px; margin: 0 -10px; }
 
-/* While there's more to scroll that way, the basket's edge fades the notes out over a short band. */
-.yw-root .yw-basket .yw-tray { --fs: 0px; --fe: 0px; }
-.yw-root .yw-basket:not(.yw-is-min) .yw-tray { --fl: 16px; }
-.yw-root .yw-basket.yw-is-min .yw-tray { --fl: 21px; }
-.yw-root .yw-basket .yw-tray.yw-more-start { --fs: var(--fl); }
-.yw-root .yw-basket .yw-tray.yw-more { --fe: var(--fl); }
-.yw-root .yw-basket .yw-tray:is(.yw-more, .yw-more-start) { --fade: transparent, #000 var(--fs), #000 calc(100% - var(--fe)), transparent; }
-.yw-root .yw-basket:not(.yw-is-min) .yw-tray:is(.yw-more, .yw-more-start) { -webkit-mask-image: linear-gradient(to bottom, var(--fade)); mask-image: linear-gradient(to bottom, var(--fade)); }
-.yw-root .yw-basket.yw-is-min .yw-tray:is(.yw-more, .yw-more-start) { -webkit-mask-image: linear-gradient(to right, var(--fade)); mask-image: linear-gradient(to right, var(--fade)); }
+/* While there's more to scroll that way, a tray's edge fades the notes out over a short band. */
+.yw-root :is(.yw-basket, .yw-loose) .yw-tray { --fs: 0px; --fe: 0px; --fl: 16px; }
+.yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray { --fl: 21px; }
+.yw-root :is(.yw-basket, .yw-loose) .yw-tray.yw-more-start { --fs: var(--fl); }
+.yw-root :is(.yw-basket, .yw-loose) .yw-tray.yw-more { --fe: var(--fl); }
+.yw-root :is(.yw-basket, .yw-loose) .yw-tray:is(.yw-more, .yw-more-start) { --fade: transparent, #000 var(--fs), #000 calc(100% - var(--fe)), transparent; -webkit-mask-image: linear-gradient(to bottom, var(--fade)); mask-image: linear-gradient(to bottom, var(--fade)); }
+.yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray:is(.yw-more, .yw-more-start) { -webkit-mask-image: linear-gradient(to right, var(--fade)); mask-image: linear-gradient(to right, var(--fade)); }
