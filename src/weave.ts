@@ -505,7 +505,7 @@ export class Weave {
 		h.setAttribute("aria-expanded", String(!min));
 		el("span", "chev", h, "▼");
 		el("span", "zone-label", h, "Loose · " + sc.loose.length);
-		if (!min) this.tray(w, sc.loose, "Rules, reminders and tone for this scene.");
+		if (!min) this.tray(w, sc.loose, "Drop notes here.");
 	}
 
 	private render(animate: boolean): void {
