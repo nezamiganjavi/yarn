@@ -2180,3 +2180,5 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf.yw-bottom { box-shadow: 0 -8px 18px -14px var(--yg-well-a); }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-basket { padding: 4px 16px 6px; box-shadow: none; border: 0; border-image: none; background: transparent; }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-tray { padding: 6px 10px 16px; margin: 0 -10px; }
+.yw-root .yw-basket:not(.yw-is-min) .yw-tray.yw-more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); }
+.yw-root .yw-basket.yw-is-min .yw-tray.yw-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
