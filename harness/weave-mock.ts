@@ -122,4 +122,11 @@ if (ui.skin === "resonance") {
 	if (yw) { yw.classList.add("yg-scope"); yw.dataset.yp = params.get("yp") ?? "aura"; }
 	attachFeel(app, { restAfter: () => 0 });
 }
+// Ctrl/Cmd+F finds a note, as the weave view's own shortcut does in Obsidian
+window.addEventListener("keydown", (e) => {
+	if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+		e.preventDefault();
+		weave.openFind();
+	}
+});
 document.body.dataset.ready = "1";

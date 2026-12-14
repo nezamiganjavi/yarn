@@ -24,6 +24,8 @@ export interface WeaveHost {
 	info(link: string): { title: string; missing: boolean };
 	/** Plain-text preview of the linked note. */
 	read(link: string): Promise<string>;
+	/** Optional: the linked note's whole text, for finding notes by what they say (the preview is searched otherwise). */
+	searchText?(link: string): Promise<string>;
 	open(link: string): void;
 	openSource?(): void;
 	/** Called after every change the user makes. */
@@ -122,6 +124,54 @@ function eyeIcon(off: boolean): SVGSVGElement {
 	return svg;
 }
 
+/** A magnifying glass (Lucide's search), drawn like the eye. */
+function findIcon(): SVGSVGElement {
+	const svg = document.createElementNS(SVG, "svg");
+	for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+	for (const d of ["M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16Z", "M21 21l-4.3-4.3"]) {
+		const p = document.createElementNS(SVG, "path");
+		p.setAttribute("d", d);
+		svg.appendChild(p);
+	}
+	return svg;
+}
+
+/** Lowercase, without accents, with a map from each folded character back to the original, so a match can be shown in the original text. */
+function fold(s: string): { f: string; map: number[] } {
+	let f = "";
+	const map: number[] = [];
+	for (let i = 0; i < s.length; i++) {
+		const c = s[i].normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+		for (let j = 0; j < c.length; j++) {
+			f += c[j];
+			map.push(i);
+		}
+	}
+	return { f, map };
+}
+const foldText = (s: string): string => fold(s).f;
+
+/** Note text as it reads, for searching and for the line shown under a result: no front matter, link brackets or markup. */
+function plain(md: string): string {
+	return md
+		.replace(/^---\n[\s\S]*?\n---\n?/, "")
+		.replace(/%%[\s\S]*?%%/g, " ")
+		.replace(/!?\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/^\s*(#+|>|[-*+] \[.\]|[-*+]|\d+\.)\s+/gm, "")
+		.replace(/[*_`~=]+/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+/** Where a note sits in the weave, for the search results. */
+interface Place {
+	id: string;
+	link: string;
+	title: string;
+	where: string;
+}
+
 /** Lucide's maximize-2 / minimize-2 (the board's fullscreen icons), drawn like the eye. */
 function fullIcon(on: boolean): SVGSVGElement {
 	const svg = document.createElementNS(SVG, "svg");
@@ -158,6 +208,19 @@ export class Weave {
 	private undoBtn!: HTMLButtonElement;
 	private eyeBtn!: HTMLButtonElement;
 	private fullBtn: HTMLButtonElement | null = null;
+	private findBtn!: HTMLButtonElement;
+	/** The search field that opens over the top bar, and its list of results. */
+	private findBox: HTMLElement | null = null;
+	private findInput!: HTMLInputElement;
+	private findCount!: HTMLElement;
+	private findList!: HTMLElement;
+	private findHits: Place[] = [];
+	private findSel = 0;
+	/** Each linked note's text for searching, read once per weave (cleared with refreshTexts). */
+	private hay = new Map<string, { raw: string; f: string; map: number[] }>();
+	private hayRun = 0;
+	/** The note just found: it is lit up for a moment where it sits. */
+	private found: { id: string; timer: number } | null = null;
 	private state: WeaveModel;
 	private drag: Drag | null = null;
 	private press: Press | null = null;
@@ -219,6 +282,7 @@ export class Weave {
 	/** Forget cached note text, e.g. after notes were edited. */
 	refreshTexts(): void {
 		this.texts.clear();
+		this.hay.clear();
 		if (!this.drag) this.render(false);
 	}
 
@@ -265,6 +329,7 @@ export class Weave {
 
 	destroy(): void {
 		this.ac.abort();
+		if (this.found) clearTimeout(this.found.timer);
 		cancelAnimationFrame(this.raf);
 		if (this.press) clearTimeout(this.press.timer);
 		this.root.remove();
@@ -282,6 +347,12 @@ export class Weave {
 			eyebrow.addEventListener("click", () => this.host.openSource?.());
 		}
 		el("h1", "", bt, this.host.title);
+		// beside the title, so on a phone it takes the room next to the name, not a place in the full row of tools
+		const fb0 = (this.findBtn = el("button", "btn eye find-btn", bar));
+		fb0.append(findIcon());
+		fb0.setAttribute("aria-label", "Find a note in this weave");
+		fb0.title = "Find a note";
+		fb0.addEventListener("click", () => this.openFind());
 		const tools = el("div", "tools", bar);
 		const seg = el("div", "seg", tools);
 		for (const d of ["titles", "peek"] as const) {
@@ -342,6 +413,11 @@ export class Weave {
 		window.addEventListener("pointermove", (e) => this.onPointerMove(e), sig);
 		window.addEventListener("pointerup", (e) => this.onPointerUp(e), sig);
 		window.addEventListener("pointercancel", (e) => { if (e.pointerType !== "touch") { this.clearPress(); this.spress = null; this.endDrag(false); this.endSceneDrag(false); } }, sig);
+		// a tap or click anywhere else puts the search away (what was typed is kept for next time)
+		window.addEventListener("pointerdown", (e) => {
+			const t = e.target as Node;
+			if (this.findBox && !this.findBox.hidden && !this.findBox.contains(t) && !this.findBtn.contains(t)) this.closeFind(false);
+		}, sig);
 		window.addEventListener("keydown", (e) => {
 			if (e.key !== "Escape") return;
 			if (this.drag) this.endDrag(true);
@@ -565,6 +641,7 @@ export class Weave {
 		if (d && d.id === it.id) c.classList.add(K("is-slot"));
 		if (this.openSet.has(it.id)) c.classList.add(K("is-open"));
 		if (info.missing) c.classList.add(K("is-missing"));
+		if (this.found?.id === it.id && this.found.timer) c.classList.add(K("is-found"));
 		const body = this.text(it);
 		if (!body) c.classList.add(K("no-body"));
 		el("div", "grip", c);
@@ -853,6 +930,7 @@ export class Weave {
 	private startDrag(p: Press): void {
 		const g = p.card;
 		if (!g.isConnected || this.drag) return;
+		this.unlight();
 		const r = g.getBoundingClientRect(), cs = getComputedStyle(g);
 		const ids = this.payloadIds(this.state, p.id);
 		for (const k of ["backgroundColor", "backgroundImage", "borderColor", "padding", "color"] as const) g.style[k] = cs[k];
@@ -1190,6 +1268,312 @@ export class Weave {
 		e.preventDefault();
 		this.commit(() => (this.state = this.orderWith(this.state, id, to)));
 		this.sceneEl(id)?.querySelector<HTMLElement>(Q(".scene-grip"))?.focus();
+	}
+
+	// ---------- finding a note ----------
+	// A field opens over the top bar. Titles match at once; what notes say is read in the background on
+	// first use. Picking a result opens whatever hides the note (a folded scene, a closed loose strip or
+	// basket, hidden side lanes), scrolls it into the middle of the view and lights it up, ready to move.
+
+	/** Open the search field (also from Obsidian's command or Ctrl/Cmd+F). */
+	openFind(): void {
+		if (!this.findBox) this.buildFind();
+		const box = this.findBox as HTMLElement;
+		box.hidden = false;
+		this.findBtn.setAttribute("aria-expanded", "true");
+		this.findInput.focus();
+		this.findInput.select();
+		this.runFind();
+		void this.loadHay();
+	}
+
+	private closeFind(refocus: boolean): void {
+		if (!this.findBox || this.findBox.hidden) return;
+		this.findBox.hidden = true;
+		this.findBtn.setAttribute("aria-expanded", "false");
+		if (refocus) this.findBtn.focus();
+	}
+
+	private buildFind(): void {
+		const bar = this.root.querySelector<HTMLElement>(Q(".bar")) as HTMLElement;
+		const box = (this.findBox = el("div", "find", bar));
+		box.hidden = true;
+		const field = el("div", "find-field", box);
+		el("span", "find-icon", field).append(findIcon());
+		const input = (this.findInput = el("input", "find-input", field));
+		input.type = "search";
+		input.placeholder = "Find a note in this weave";
+		input.setAttribute("aria-label", "Find a note in this weave");
+		input.setAttribute("role", "combobox");
+		input.setAttribute("aria-autocomplete", "list");
+		input.enterKeyHint = "go";
+		this.findCount = el("span", "find-count", field);
+		const x = el("button", "find-close", field, "Done");
+		x.addEventListener("click", () => this.closeFind(true));
+		const list = (this.findList = el("div", "find-list", box));
+		list.id = "yw-find-list-" + Math.random().toString(36).slice(2, 8);
+		list.setAttribute("role", "listbox");
+		input.setAttribute("aria-controls", list.id);
+		input.addEventListener("input", () => {
+			this.findSel = 0;
+			this.runFind();
+		});
+		input.addEventListener("keydown", (e) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				e.stopPropagation();
+				this.closeFind(true);
+			} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+				e.preventDefault();
+				if (!this.findHits.length) return;
+				const n = Math.min(this.findHits.length, 60);
+				this.findSel = (this.findSel + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+				this.markSel();
+			} else if (e.key === "Enter") {
+				e.preventDefault();
+				const hit = this.findHits[this.findSel];
+				if (hit) this.goTo(hit.id);
+			}
+		});
+		// keep the field focused while a result is pressed
+		list.addEventListener("pointerdown", (e) => e.preventDefault());
+		list.addEventListener("click", (e) => {
+			const row = (e.target as HTMLElement).closest<HTMLElement>(Q(".find-hit"));
+			if (row?.dataset.id) this.goTo(row.dataset.id);
+		});
+	}
+
+	/** Every note in the weave, in the order it reads from top to bottom. */
+	private places(): Place[] {
+		const s = this.state, ui = this.host.ui, out: Place[] = [];
+		const add = (it: WItem, where: string) => {
+			const info = this.host.info(it.link);
+			out.push({ id: it.id, link: it.link, title: info.title || it.link.split("/").pop() || it.link, where });
+		};
+		const basket = () => s.basket.forEach((it) => add(it, "Basket"));
+		if (ui.basketPin !== "bottom") basket();
+		s.scenes.forEach((sc) => {
+			const loose = () => sc.loose.forEach((it) => add(it, sc.name + " · Loose"));
+			if (ui.loosePos === "top") loose();
+			sc.beats.forEach((b, bi) => {
+				const side = (l: { id: string; name: string }) => (b.sides[l.id] ?? []).forEach((it) => add(it, `${sc.name} · ${l.name}, by ${bi + 1}`));
+				s.lanes.filter((l) => l.side === "L").forEach(side);
+				add(b.item, `${sc.name} · ${s.thread} ${bi + 1}`);
+				s.lanes.filter((l) => l.side === "R").forEach(side);
+			});
+			if (ui.loosePos !== "top") loose();
+		});
+		if (ui.basketPin === "bottom") basket();
+		return out;
+	}
+
+	/** Read every linked note's text once, a few at a time, refreshing the results as it comes in. */
+	private async loadHay(): Promise<void> {
+		const run = ++this.hayRun;
+		const links = [...new Set(this.places().map((p) => p.link))].filter((l) => !this.hay.has(l));
+		const read = this.host.searchText ?? this.host.read;
+		for (let i = 0; i < links.length; i += 24) {
+			await Promise.all(
+				links.slice(i, i + 24).map(async (l) => {
+					let md = "";
+					try {
+						md = await read.call(this.host, l);
+					} catch {
+						md = "";
+					}
+					const raw = plain(md);
+					this.hay.set(l, { raw, ...fold(raw) });
+				}),
+			);
+			if (run !== this.hayRun) return;
+			if (this.findBox && !this.findBox.hidden && this.findInput.value.trim()) this.runFind();
+		}
+	}
+
+	private runFind(): void {
+		const q = this.findInput.value;
+		const terms = foldText(q).split(/\s+/).filter(Boolean);
+		const list = this.findList;
+		list.replaceChildren();
+		this.findHits = [];
+		const all = this.places();
+		if (!terms.length) {
+			this.findCount.textContent = "";
+			el("div", "find-note", list, all.length ? `Type part of a title or of what a note says. ${all.length} notes in this weave.` : "This weave has no notes yet.");
+			this.findInput.removeAttribute("aria-activedescendant");
+			return;
+		}
+		const whole = terms.join(" ");
+		const scored: Array<{ p: Place; score: number; n: number }> = [];
+		all.forEach((p, n) => {
+			const t = foldText(p.title), h = this.hay.get(p.link)?.f ?? "";
+			if (!terms.every((w) => t.includes(w) || h.includes(w))) return;
+			scored.push({ p, n, score: t === whole ? -1 : t.startsWith(whole) ? 0 : terms.every((w) => t.includes(w)) ? 1 : 2 });
+		});
+		scored.sort((a, b) => a.score - b.score || a.n - b.n);
+		this.findHits = scored.map((x) => x.p);
+		const n = this.findHits.length;
+		this.findCount.textContent = n === 1 ? "1 note" : n + " notes";
+		if (!n) {
+			const reading = this.hay.size < new Set(all.map((p) => p.link)).size;
+			el("div", "find-note", list, reading ? "Nothing yet. Still reading the notes…" : "No note here matches that.");
+		}
+		this.findSel = Math.min(this.findSel, Math.max(0, n - 1));
+		scored.slice(0, 60).forEach(({ p, score }, i) => {
+			const row = el("div", "find-hit", list);
+			row.id = list.id + "-" + i;
+			row.dataset.id = p.id;
+			row.setAttribute("role", "option");
+			this.marked(el("div", "find-title", row), p.title, terms);
+			el("div", "find-where", row, p.where);
+			const h = this.hay.get(p.link);
+			if (score === 2 && h) {
+				// the words that matched only in the note's text, with a little around them
+				const ft = foldText(p.title);
+				const w = terms.find((x) => !ft.includes(x)) ?? terms[0];
+				const at = h.f.indexOf(w);
+				if (at >= 0) {
+					const ri = h.map[at];
+					let a = Math.max(0, ri - 36);
+					if (a > 0) a = h.raw.indexOf(" ", a) + 1 || a;
+					const snip = (a > 0 ? "…" : "") + h.raw.slice(a, a + 110).trim() + (a + 110 < h.raw.length ? "…" : "");
+					this.marked(el("div", "find-snip", row), snip, terms);
+				}
+			}
+		});
+		if (n > 60) el("div", "find-note", list, `${n - 60} more. Type a bit more to narrow it down.`);
+		this.markSel();
+	}
+
+	private markSel(): void {
+		const rows = this.findList.querySelectorAll<HTMLElement>(Q(".find-hit"));
+		rows.forEach((r, i) => r.setAttribute("aria-selected", String(i === this.findSel)));
+		const cur = rows[this.findSel];
+		if (cur) {
+			this.findInput.setAttribute("aria-activedescendant", cur.id);
+			const lr = this.findList.getBoundingClientRect(), r = cur.getBoundingClientRect();
+			if (r.top < lr.top) this.findList.scrollTop -= lr.top - r.top + 6;
+			else if (r.bottom > lr.bottom) this.findList.scrollTop += r.bottom - lr.bottom + 6;
+		} else this.findInput.removeAttribute("aria-activedescendant");
+	}
+
+	/** Write text into an element with the searched words marked. */
+	private marked(parent: HTMLElement, text: string, terms: string[]): void {
+		const { f, map } = fold(text);
+		const spans: Array<[number, number]> = [];
+		for (const w of terms) for (let i = f.indexOf(w); i >= 0; i = f.indexOf(w, i + w.length)) spans.push([map[i], map[i + w.length - 1] + 1]);
+		spans.sort((a, b) => a[0] - b[0]);
+		let at = 0;
+		for (const [a0, b] of spans) {
+			const a = Math.max(a0, at);
+			if (b <= a) continue;
+			if (a > at) parent.append(text.slice(at, a));
+			el("mark", "", parent, text.slice(a, b));
+			at = b;
+		}
+		if (at < text.length) parent.append(text.slice(at));
+	}
+
+	private cardEl(id: string): HTMLElement | null {
+		const sel = Q(".card") + `[data-id="${CSS.escape(id)}"]:not(${Q(".ghost")})`;
+		return this.board.querySelector<HTMLElement>(sel) ?? (this.shelf.isConnected ? this.shelf.querySelector<HTMLElement>(sel) : null);
+	}
+
+	/** Take the view to a note: open whatever hides it, bring it to the middle of the screen and light it up. */
+	private goTo(id: string): void {
+		if (this.drag || this.sdrag) return;
+		this.closeFind(false);
+		const s = this.state;
+		let si = -1, kind: "basket" | "loose" | "chain" | "side" | "" = s.basket.some((x) => x.id === id) ? "basket" : "";
+		for (let i = 0; i < s.scenes.length; i++) {
+			const sc = s.scenes[i];
+			if (sc.loose.some((x) => x.id === id)) (si = i), (kind = "loose");
+			for (const b of sc.beats)
+				if (b.item.id === id) (si = i), (kind = "chain");
+				else if (Object.values(b.sides).some((a) => a.some((x) => x.id === id))) (si = i), (kind = "side");
+		}
+		if (!kind) return;
+		let saveModel = false, saveUi = false;
+		const sc = s.scenes[si];
+		if (sc?.collapsed) {
+			sc.collapsed = undefined;
+			saveModel = true;
+		}
+		if (sc && kind === "loose" && this.flag("min", sc)) {
+			this.host.flags["min:" + sc.name] = false;
+			saveUi = true;
+		}
+		if (kind === "side" && this.sidesHidden) {
+			this.host.flags[SIDES] = false;
+			saveUi = true;
+			this.syncEye();
+			this.toast("Side lanes shown again");
+		}
+		this.unlight();
+		this.render(false);
+		let card = this.cardEl(id);
+		if (!card && kind === "basket" && this.host.flags[BASKET_MIN]) {
+			// a closed basket: open it
+			this.host.flags[BASKET_MIN] = false;
+			saveUi = true;
+			this.render(false);
+			card = this.cardEl(id);
+		}
+		if (saveModel) this.host.save(this.state);
+		if (saveUi) this.host.saveUi();
+		if (!card) return;
+		const wait = this.bringIntoView(card);
+		const light = () => {
+			const c = this.cardEl(id);
+			if (!c) return;
+			this.unlight();
+			this.found = { id, timer: window.setTimeout(() => this.unlight(), 2600) };
+			c.classList.add(K("is-found"));
+		};
+		if (!wait) return light();
+		// light it once the scrolling has brought it into view
+		let done = false;
+		const go = () => {
+			if (done) return;
+			done = true;
+			this.scroller.removeEventListener("scrollend", go);
+			light();
+		};
+		this.scroller.addEventListener("scrollend", go, { once: true });
+		window.setTimeout(go, Math.min(900, 250 + wait * 0.4));
+	}
+
+	private unlight(): void {
+		const f = this.found;
+		if (!f) return;
+		clearTimeout(f.timer);
+		this.found = null;
+		this.root.querySelectorAll(Q(".is-found")).forEach((c) => c.classList.remove(K("is-found")));
+	}
+
+	/**
+	 * Scroll every box around the card so it is in the middle: sideways strips and lanes at once, then the
+	 * page itself, smoothly. Returns how far the page has to travel (0 when it is already there).
+	 */
+	private bringIntoView(card: HTMLElement): number {
+		for (let a = card.parentElement; a && a !== this.scroller && a !== this.root; a = a.parentElement) {
+			const cs = getComputedStyle(a);
+			const sx = /auto|scroll/.test(cs.overflowX) && a.scrollWidth > a.clientWidth + 1;
+			const sy = /auto|scroll/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 1;
+			if (!sx && !sy) continue;
+			const r = card.getBoundingClientRect(), ar = a.getBoundingClientRect();
+			if (sx) a.scrollLeft += r.left + r.width / 2 - (ar.left + ar.width / 2);
+			if (sy) a.scrollTop += r.top + r.height / 2 - (ar.top + ar.height / 2);
+		}
+		if (!this.scroller.contains(card)) return 0;
+		const sc = this.scroller, r = card.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+		// centred; a note taller than most of the view shows its top instead
+		const dy = r.height > sr.height * 0.7 ? r.top - sr.top - 24 : r.top + r.height / 2 - (sr.top + sr.height / 2);
+		const to = Math.max(0, Math.min(sc.scrollHeight - sc.clientHeight, sc.scrollTop + dy));
+		const dist = Math.abs(to - sc.scrollTop);
+		if (dist < 2) return 0;
+		sc.scrollTo({ top: to, behavior: this.reduced ? "auto" : "smooth" });
+		return this.reduced ? 0 : dist;
 	}
 
 	// ---------- other controls ----------

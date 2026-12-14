@@ -2148,6 +2148,75 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-bridge::after { z-index: -1; }
 .yw-root.yw-root[data-skin="resonance"] .yg-wave { z-index: -1; }
 
+/* ---------- weave: find a note ---------- */
+/* The field opens over the top bar (no extra row on a phone); the results drop down under it. */
+.yw-root .yw-bar { position: relative; }
+.yw-root .yw-find { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; padding: 0 12px; background: var(--chrome); animation: yw-find-in 160ms ease-out both; }
+.yw-root .yw-find[hidden] { display: none; }
+@keyframes yw-find-in { from { opacity: 0; } }
+.yw-root .yw-find-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; max-width: 640px; height: 38px; margin: 0 auto; padding: 0 4px 0 12px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line); color: var(--muted); }
+.yw-root .yw-find-field:focus-within { border-color: var(--accent); }
+.yw-root .yw-find-icon { display: flex; flex: none; }
+.yw-root .yw-find-icon svg { width: 16px; height: 16px; }
+.yw-root input.yw-find-input, .yw-root input.yw-find-input:hover, .yw-root input.yw-find-input:focus, .yw-root input.yw-find-input:focus-visible { flex: 1; min-width: 0; height: 100%; padding: 0 4px; border: 0; outline: none; box-shadow: none; background: transparent; color: var(--fg); font-size: 15px; font-family: var(--ui, inherit); }
+.yw-root .yw-find-input::-webkit-search-cancel-button { display: none; }
+.yw-root .yw-find-count { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.yw-root .yw-find-close { flex: none; border: 0; box-shadow: none; background: transparent; color: var(--muted); border-radius: 999px; padding: 5px 10px; height: auto; font-size: 13px; cursor: pointer; }
+.yw-root .yw-find-close:hover { background: var(--line); color: var(--fg); }
+.yw-root .yw-find-list { position: absolute; top: calc(100% + 6px); left: 12px; right: 12px; max-width: 640px; margin: 0 auto; max-height: min(62vh, 480px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 14px; background: var(--chrome); border: 1px solid var(--line); box-shadow: var(--lift); font-family: var(--ui, inherit); }
+.yw-root .yw-find-hit { padding: 8px 10px; border-radius: 9px; cursor: pointer; }
+.yw-root .yw-find-hit + .yw-find-hit { margin-top: 2px; }
+.yw-root .yw-find-hit[aria-selected="true"] { background: var(--sunk); box-shadow: inset 3px 0 0 var(--accent); }
+@media (hover: hover) { .yw-root .yw-find-hit:hover { background: var(--sunk); } }
+.yw-root .yw-find-title { font-size: 14px; font-weight: 600; color: var(--title); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yw-root .yw-find-where { margin-top: 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yw-root .yw-find-snip { margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: var(--fg); opacity: .85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.yw-root .yw-find-list mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.yw-root .yw-find-note { padding: 10px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.yw-root .yw-find-btn[aria-expanded="true"] { color: var(--accent); }
+
+/* the note a search took you to: a ring closes in on it, stays a moment, then lets go */
+.yw-root .yw-card.yw-is-found { animation: yw-found 2.6s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes yw-found {
+	0% { outline: 2px solid transparent; outline-offset: 12px; scale: 1; }
+	12% { outline: 2px solid var(--accent); outline-offset: 2px; scale: 1.035; }
+	24% { scale: 1; }
+	78% { outline: 2px solid var(--accent); outline-offset: 2px; }
+	100% { outline: 2px solid transparent; outline-offset: 2px; scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .yw-root .yw-card.yw-is-found { animation-name: yw-found-still; } @keyframes yw-found-still { 0%, 80% { outline: 2px solid var(--accent); outline-offset: 2px; } 100% { outline: 2px solid transparent; } } }
+
+/* Resonance: the field is a well pressed into the surface, like the board's search; the found note rises
+   out of the surface, a ripple runs out from it, and after a short rest its glow fills in */
+.yw-root.yw-root[data-skin="resonance"] .yw-find { background: var(--yg-ground); padding: 0 14px; }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-field { height: 40px; border: 0; background: var(--yg-ground); box-shadow: var(--yg-well); color: var(--yg-ink-3); transition: box-shadow 220ms ease; }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-field:focus-within { box-shadow: var(--yg-well), 0 0 0 1.5px color-mix(in oklab, var(--yg-accent) 70%, transparent), 0 0 22px -2px color-mix(in oklab, var(--yg-g2) 60%, transparent); color: var(--yg-accent); }
+.yw-root.yw-root[data-skin="resonance"] input.yw-find-input { font-family: var(--yg-sans); color: var(--yg-ink); caret-color: var(--yg-accent); }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-input::placeholder { color: var(--yg-ink-3); }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-count { color: var(--yg-ink-3); font-family: var(--yg-sans); }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-close { font-family: var(--yg-sans); font-weight: 550; color: var(--yg-ink-2); background: var(--yg-surface); box-shadow: var(--yg-raised); transition: scale 260ms var(--yg-snap); }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-close:active { scale: .94; background: var(--yg-ground); box-shadow: var(--yg-well); }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-list { border: 0; border-radius: 20px; padding: 8px; background: var(--yg-solid); box-shadow: var(--yg-float); font-family: var(--yg-sans); animation: yw-find-drop 320ms var(--yg-snap) both; }
+@keyframes yw-find-drop { from { opacity: 0; translate: 0 -6px; } }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-hit { border-radius: 13px; }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-hit[aria-selected="true"] { background: var(--yg-ground); box-shadow: var(--yg-well); }
+@media (hover: hover) { .yw-root.yw-root[data-skin="resonance"] .yw-find-hit:hover:not([aria-selected="true"]) { background: var(--yg-sunk); } }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-title { font-weight: 620; letter-spacing: -.005em; color: var(--yg-ink); }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-where { color: var(--yg-accent); opacity: .85; }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-snip { color: var(--yg-ink-2); opacity: 1; }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-list mark { background: color-mix(in oklab, var(--yg-g1) 26%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] .yw-find-note { color: var(--yg-ink-3); }
+.yw-root.yw-root[data-skin="resonance"] .yw-card.yw-is-found {
+	--l: 1; --g: 1; --bk: 0;
+	box-shadow: var(--yg-note);
+	transition: --l 360ms var(--yg-flow), --g 1000ms cubic-bezier(.25, .3, .3, 1) 300ms, --bk 0s;
+	animation: yg-found 900ms cubic-bezier(.15, .7, .2, 1) both;
+}
+@keyframes yg-found {
+	0% { outline: 1.5px solid color-mix(in oklab, var(--yg-accent) 75%, transparent); outline-offset: 0; }
+	100% { outline: 1.5px solid transparent; outline-offset: 16px; }
+}
+
 /* The basket: folds to one row of notes, and can be pinned to the top or bottom of the view.
    A pinned basket is a bar across the whole width of the weave, above or below the scrolling scenes. */
 .yw-root .yw-basket-head { width: 100%; border: 0; background: transparent; padding: 0; text-align: left; justify-content: flex-start; border-radius: 8px; gap: 2px; }
