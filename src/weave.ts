@@ -81,6 +81,23 @@ interface Drag {
 	moved: boolean;
 }
 
+/** A scene picked up by its grip: all scenes fold to their headers while it is carried. */
+interface SceneDrag {
+	id: string;
+	base: WeaveModel;
+	ghost: HTMLElement;
+	left: number;
+	oy: number;
+	x: number;
+	y: number;
+	sx: number;
+	sy: number;
+	armed: boolean;
+	key: number;
+	cool: number;
+	touch: boolean;
+}
+
 /** Class names are written bare in this file and prefixed here, to stay clear of Obsidian's and themes' own. */
 const K = (s: string) => s.split(/\s+/).filter(Boolean).map((n) => "yw-" + n).join(" ");
 const Q = (sel: string) => sel.replace(/\.(?=[a-zA-Z])/g, ".yw-");
@@ -141,6 +158,8 @@ export class Weave {
 	private state: WeaveModel;
 	private drag: Drag | null = null;
 	private press: Press | null = null;
+	private sdrag: SceneDrag | null = null;
+	private spress: { id: string; x: number; y: number; grip: HTMLElement } | null = null;
 	private openSet = new Set<string>();
 	private undo: WeaveModel[] = [];
 	private texts = new Map<string, string>();
@@ -176,7 +195,7 @@ export class Weave {
 
 	/** True while a note is in the air; the host should not swap the model then. */
 	get busy(): boolean {
-		return !!this.drag;
+		return !!this.drag || !!this.sdrag;
 	}
 
 	get model(): WeaveModel {
@@ -186,6 +205,7 @@ export class Weave {
 	/** The note changed outside the board (links added or removed, or the block edited by hand). */
 	setModel(model: WeaveModel): void {
 		this.endDrag(true);
+		this.endSceneDrag(true);
 		this.state = model;
 		this.undo = [];
 		this.render(false);
@@ -312,11 +332,16 @@ export class Weave {
 		b.addEventListener("pointerdown", (e) => this.onPointerDown(e), sig);
 		window.addEventListener("pointermove", (e) => this.onPointerMove(e), sig);
 		window.addEventListener("pointerup", (e) => this.onPointerUp(e), sig);
-		window.addEventListener("pointercancel", (e) => { if (e.pointerType !== "touch") { this.clearPress(); this.endDrag(false); } }, sig);
-		window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.drag) this.endDrag(true); }, sig);
+		window.addEventListener("pointercancel", (e) => { if (e.pointerType !== "touch") { this.clearPress(); this.spress = null; this.endDrag(false); this.endSceneDrag(false); } }, sig);
+		window.addEventListener("keydown", (e) => {
+			if (e.key !== "Escape") return;
+			if (this.drag) this.endDrag(true);
+			if (this.sdrag) this.endSceneDrag(true);
+		}, sig);
+		b.addEventListener("keydown", (e) => this.onGripKey(e), sig);
 		b.addEventListener("touchstart", (e) => this.onTouchStart(e), { passive: true, signal: this.ac.signal });
 		// Once a note is lifted, the finger moves the note, not the page.
-		document.addEventListener("touchmove", (e) => { if (this.drag && e.cancelable) e.preventDefault(); }, { passive: false, signal: this.ac.signal });
+		document.addEventListener("touchmove", (e) => { if ((this.drag || this.sdrag) && e.cancelable) e.preventDefault(); }, { passive: false, signal: this.ac.signal });
 		b.addEventListener("contextmenu", (e) => { if ((e.target as HTMLElement).closest(Q(".card"))) e.preventDefault(); }, sig);
 		b.addEventListener("click", (e) => this.onClick(e), sig);
 		b.addEventListener("change", (e) => this.onChange(e), sig);
@@ -605,7 +630,11 @@ export class Weave {
 			const s = el("section", "scene" + (collapsed ? " is-collapsed" : ""), board);
 			s.dataset.si = String(si);
 			s.dataset.key = sc.id;
+			if (this.sdrag) s.classList.add(K("is-collapsed"), ...(this.sdrag.id === sc.id ? [K("is-slot")] : []));
 			const h = el("div", "zone-head", s);
+			const grip = el("button", "scene-grip", h);
+			grip.setAttribute("aria-label", "Move scene " + sc.name + " (drag, or use the arrow keys)");
+			grip.title = "Drag to move this scene";
 			const chev = el("button", "chev", h, "▼");
 			chev.dataset.act = "collapse";
 			chev.setAttribute("aria-label", collapsed ? "Expand scene" : "Collapse scene");
@@ -618,7 +647,7 @@ export class Weave {
 			const zap = el("button", "zap", h, "×");
 			zap.dataset.act = "remove-scene";
 			zap.setAttribute("aria-label", "Remove scene " + sc.name);
-			if (collapsed) return;
+			if (collapsed || this.sdrag) return;
 			if (ui.loosePos === "top") this.looseStrip(s, sc, si);
 			const loom = el("div", "loom", s);
 			const lanes = el("div", "lanes", loom);
@@ -843,7 +872,7 @@ export class Weave {
 		this.render(true);
 	}
 	private autoScroll(): void {
-		const d = this.drag;
+		const d = this.drag ?? this.sdrag;
 		if (!d) return;
 		this.raf = requestAnimationFrame(() => this.autoScroll());
 		// a note picked up near the edge shouldn't start the page moving until it has travelled a bit
@@ -867,7 +896,8 @@ export class Weave {
 		else if (d.y > bottom - edge) v = Math.min(1, (d.y - (bottom - edge)) / edge) * 14;
 		if (v) {
 			this.scroller.scrollTop += v;
-			this.retarget();
+			if (this.drag) this.retarget();
+			else this.retargetScene();
 		}
 	}
 	private endDrag(cancel: boolean): void {
@@ -916,12 +946,30 @@ export class Weave {
 
 	// Mouse and pen.
 	private onPointerDown(e: PointerEvent): void {
-		if (e.pointerType === "touch" || e.button !== 0 || this.drag) return;
+		if (e.pointerType === "touch" || e.button !== 0 || this.drag || this.sdrag) return;
+		const g = (e.target as HTMLElement).closest<HTMLElement>(Q(".scene-grip"));
+		if (g) {
+			const id = g.closest<HTMLElement>(Q(".scene"))?.dataset.key;
+			if (id) this.spress = { id, x: e.clientX, y: e.clientY, grip: g };
+			e.preventDefault(); // no text selection while dragging
+			return;
+		}
 		const c = this.pressable(e);
 		if (c) this.press = { id: c.dataset.id || "", pid: e.pointerId, x: e.clientX, y: e.clientY, touch: false, card: c, timer: 0 };
 	}
 	private onPointerMove(e: PointerEvent): void {
 		if (e.pointerType === "touch") return;
+		if (this.sdrag) return this.moveScene(e.clientX, e.clientY);
+		if (this.spress) {
+			const p = this.spress;
+			if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 4) {
+				this.spress = null;
+				e.preventDefault();
+				this.startSceneDrag(p.id, p.grip, p.x, p.y, false);
+				this.moveScene(e.clientX, e.clientY);
+			}
+			return;
+		}
 		if (this.drag) this.moveTo(e.clientX, e.clientY);
 		else if (this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 5) {
 			const p = this.press;
@@ -931,6 +979,8 @@ export class Weave {
 	}
 	private onPointerUp(e: PointerEvent): void {
 		if (e.pointerType === "touch") return;
+		if (this.sdrag) return this.endSceneDrag(false);
+		if (this.spress) return void (this.spress = null);
 		if (this.drag) return this.endDrag(false);
 		if (!this.press) return;
 		const id = this.press.id;
@@ -941,7 +991,9 @@ export class Weave {
 	// Fingers. The listeners sit on the pressed card itself: a touch keeps reporting to the element
 	// it started on wherever that element goes, so the drag can't lose the finger mid-way.
 	private onTouchStart(e: TouchEvent): void {
-		if (this.drag || this.press || e.touches.length > 1) return;
+		if (this.drag || this.press || this.sdrag || e.touches.length > 1) return;
+		const g = (e.target as HTMLElement).closest<HTMLElement>(Q(".scene-grip"));
+		if (g) return this.onGripTouch(e, g);
 		const c = this.pressable(e);
 		if (!c) return;
 		const t0 = e.changedTouches[0];
@@ -982,6 +1034,145 @@ export class Weave {
 			this.clearPress();
 			this.startDrag(p);
 		}, 230);
+	}
+
+	// ---------- moving scenes ----------
+	// A scene is carried by the grip in its header. While it is in the air every scene folds to its
+	// header, so a whole weave fits on screen and the order is easy to see; they open again on drop.
+
+	/** A finger on a scene's grip: the scene lifts as soon as the finger moves (the grip never scrolls). */
+	private onGripTouch(e: TouchEvent, g: HTMLElement): void {
+		const id = g.closest<HTMLElement>(Q(".scene"))?.dataset.key;
+		if (!id) return;
+		const t0 = e.changedTouches[0];
+		const mine = (ev: TouchEvent) => Array.from(ev.changedTouches).find((t) => t.identifier === t0.identifier);
+		const move = (ev: TouchEvent) => {
+			const t = mine(ev);
+			if (!t) return;
+			if (ev.cancelable) ev.preventDefault();
+			if (this.sdrag) this.moveScene(t.clientX, t.clientY);
+			else if (Math.hypot(t.clientX - t0.clientX, t.clientY - t0.clientY) > 4 && !this.drag) {
+				this.startSceneDrag(id, g, t0.clientX, t0.clientY, true);
+				this.moveScene(t.clientX, t.clientY);
+			}
+		};
+		const end = (ev: TouchEvent) => {
+			if (!mine(ev)) return;
+			g.removeEventListener("touchmove", move);
+			g.removeEventListener("touchend", end);
+			g.removeEventListener("touchcancel", end);
+			if (this.sdrag) {
+				if (ev.cancelable) ev.preventDefault();
+				this.endSceneDrag(false);
+			}
+		};
+		g.addEventListener("touchmove", move, { passive: false });
+		g.addEventListener("touchend", end);
+		g.addEventListener("touchcancel", end);
+	}
+
+	private sceneEl(id: string): HTMLElement | null {
+		return this.board.querySelector<HTMLElement>(Q(".scene") + `[data-key="${id}"]`);
+	}
+
+	private startSceneDrag(id: string, grip: HTMLElement, x: number, y: number, touch: boolean): void {
+		const head = grip.closest<HTMLElement>(Q(".zone-head"));
+		const sec = grip.closest<HTMLElement>(Q(".scene"));
+		const si = this.state.scenes.findIndex((s) => s.id === id);
+		if (!head || !sec || si < 0 || this.sdrag || this.drag) return;
+		(document.activeElement as HTMLElement | null)?.blur?.();
+		const r = head.getBoundingClientRect();
+		// The header itself becomes the floating piece, so the finger on its grip keeps reporting to us.
+		head.style.width = r.width + "px";
+		head.style.backgroundColor = getComputedStyle(sec).backgroundColor;
+		head.classList.add(K("ghost"), K("scene-ghost"));
+		this.root.appendChild(head);
+		this.sdrag = { id, base: clone(this.state), ghost: head, left: r.left, oy: y - r.top, x, y, sx: x, sy: y, armed: false, key: si, cool: 0, touch };
+		this.root.classList.add(K("is-dragging"), K("is-scene-drag"));
+		if (touch && navigator.vibrate) navigator.vibrate(10);
+		this.render(false);
+		// everything folded: bring the scene's slot back under the finger
+		const slot = this.sceneEl(id);
+		if (slot) this.scroller.scrollTop += slot.getBoundingClientRect().top - r.top;
+		this.placeSceneGhost();
+		this.autoScroll();
+	}
+	private placeSceneGhost(): void {
+		const d = this.sdrag as SceneDrag, o = this.root.getBoundingClientRect();
+		d.ghost.style.transform = `translate(${d.left - o.left}px,${d.y - d.oy - o.top}px)`;
+	}
+	private moveScene(x: number, y: number): void {
+		const d = this.sdrag;
+		if (!d) return;
+		d.x = x;
+		d.y = y;
+		this.placeSceneGhost();
+		this.retargetScene();
+	}
+	/** Scene order with the carried scene put at index i among the others. */
+	private orderWith(base: WeaveModel, id: string, i: number): WeaveModel {
+		const s = clone(base);
+		const at = s.scenes.findIndex((x) => x.id === id);
+		const [sc] = s.scenes.splice(at, 1);
+		s.scenes.splice(i, 0, sc);
+		return s;
+	}
+	private retargetScene(): void {
+		const d = this.sdrag;
+		if (!d || performance.now() < d.cool) return;
+		let i = 0;
+		this.board.querySelectorAll<HTMLElement>(Q(".scene:not(.is-slot)")).forEach((s) => {
+			const r = s.getBoundingClientRect();
+			if (d.y > r.top + r.height / 2) i++;
+		});
+		if (i === d.key) return;
+		d.key = i;
+		d.cool = performance.now() + 120;
+		this.state = this.orderWith(d.base, d.id, i);
+		this.render(true);
+	}
+	private endSceneDrag(cancel: boolean): void {
+		const d = this.sdrag;
+		if (!d) return;
+		cancelAnimationFrame(this.raf);
+		const order = (m: WeaveModel) => m.scenes.map((s) => s.id).join();
+		const did = !cancel && order(this.state) !== order(d.base);
+		if (cancel || !did) this.state = d.base;
+		else {
+			this.undo.push(d.base);
+			if (this.undo.length > 50) this.undo.shift();
+		}
+		this.sdrag = null;
+		this.root.classList.remove(K("is-dragging"), K("is-scene-drag"));
+		const o = this.root.getBoundingClientRect();
+		const top = d.y - d.oy;
+		this.render(false);
+		if (did) this.host.save(this.state);
+		const dest = this.sceneEl(d.id)?.querySelector<HTMLElement>(Q(".zone-head"));
+		if (!dest) return void d.ghost.remove();
+		// scenes open again: keep the dropped one where it was let go
+		this.scroller.scrollTop += dest.getBoundingClientRect().top - top;
+		if (this.reduced) return void d.ghost.remove();
+		const r = dest.getBoundingClientRect();
+		dest.style.visibility = "hidden";
+		d.ghost.style.transition = "transform 170ms cubic-bezier(.2,.9,.25,1)";
+		d.ghost.style.transform = `translate(${r.left - o.left}px,${r.top - o.top}px)`;
+		window.setTimeout(() => {
+			d.ghost.remove();
+			dest.style.visibility = "";
+		}, 180);
+	}
+	/** Keyboard: arrow up or down on a focused grip moves its scene one place. */
+	private onGripKey(e: KeyboardEvent): void {
+		const g = (e.target as HTMLElement).closest?.(Q(".scene-grip"));
+		if (!g || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+		const id = g.closest<HTMLElement>(Q(".scene"))?.dataset.key;
+		const at = this.state.scenes.findIndex((s) => s.id === id);
+		const to = at + (e.key === "ArrowUp" ? -1 : 1);
+		if (!id || at < 0 || to < 0 || to >= this.state.scenes.length) return;
+		e.preventDefault();
+		this.commit(() => (this.state = this.orderWith(this.state, id, to)));
+		this.sceneEl(id)?.querySelector<HTMLElement>(Q(".scene-grip"))?.focus();
 	}
 
 	// ---------- other controls ----------

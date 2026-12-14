@@ -1118,6 +1118,13 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root .yw-is-collapsed > .yw-zone-head .yw-chev, .yw-root .yw-loose.yw-is-min .yw-chev { transform: rotate(-90deg); }
 .yw-root .yw-scene-name { flex: 1; min-width: 0; border: 0; background: transparent; font-family: var(--font-title); font-size: calc(16px * var(--title-scale)); font-weight: 600; padding: 3px 6px; border-radius: 8px; color: var(--title); }
 .yw-root .yw-scene-name:hover, .yw-root .yw-lane-name:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+/* Scene grip: six small dots before the chevron; drag it to move the scene. */
+.yw-root .yw-scene-grip { flex: none; width: 16px; height: 28px; margin-right: -6px; padding: 5px 2px; box-sizing: border-box; border: 0; border-radius: 6px; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; background: radial-gradient(circle, color-mix(in srgb, var(--fg) 45%, transparent) 0 1.3px, transparent 1.7px) content-box 0 0 / 6px 6px; opacity: .55; transition: opacity .15s; }
+.yw-root .yw-zone-head:hover .yw-scene-grip, .yw-root .yw-scene-grip:focus-visible { opacity: 1; }
+.yw-root .yw-scene-ghost { display: flex; border-radius: var(--radius-zone); padding: 10px 10px; box-sizing: border-box; }
+.yw-root .yw-scene.yw-is-slot { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 14%, transparent); background: transparent; }
+.yw-root .yw-scene.yw-is-slot > * { visibility: hidden; }
+.yw-root.yw-is-scene-drag .yw-add-scene { visibility: hidden; }
 .yw-root .yw-tray { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; min-height: 40px; padding: 8px; border-radius: var(--radius); border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent); }
 .yw-root .yw-tray-empty { font-size: 12.5px; color: var(--muted); align-self: center; pointer-events: none; }
 .yw-root .yw-tray .yw-card { flex: 0 1 172px; background-color: var(--loose-bg); border-color: var(--loose-line); }
@@ -1758,6 +1765,11 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root.yw-root[data-skin="resonance"] .yw-zap { font-size: 15px; opacity: 0; transition: opacity 160ms ease, background 160ms ease; }
 .yw-root.yw-root[data-skin="resonance"] .yw-zone-head:hover .yw-zap, .yw-root.yw-root[data-skin="resonance"] .yw-zap:focus-visible { opacity: 1; }
 @media (hover: none) { .yw-root.yw-root[data-skin="resonance"] .yw-zap { opacity: .6; } }
+/* Moving scenes in Resonance: the grip is a quiet pair of dot columns, the slot is a shallow well. */
+.yw-root.yw-root[data-skin="resonance"] .yw-scene-grip { background-image: radial-gradient(circle, color-mix(in oklab, var(--yg-ink) 30%, transparent) 0 1.2px, transparent 1.6px); opacity: .7; }
+.yw-root.yw-root[data-skin="resonance"] .yw-scene-ghost { padding: 12px 14px; border-radius: var(--radius-zone); }
+.yw-root.yw-root[data-skin="resonance"] .yw-scene.yw-is-slot { background: var(--yg-ground); box-shadow: var(--yg-well); }
+@media (hover: hover) { .yw-root.yw-root[data-skin="resonance"] .yw-scene-grip { opacity: 0; } .yw-root.yw-root[data-skin="resonance"] .yw-zone-head:hover .yw-scene-grip, .yw-root.yw-root[data-skin="resonance"] .yw-scene-grip:focus-visible { opacity: .9; } }
 .yw-root.yw-root[data-skin="resonance"] .yw-tray { border: 0; padding: 4px; min-height: 44px; background: none; }
 .yw-root.yw-root[data-skin="resonance"] .yw-tray:has(.yw-tray-empty) { box-shadow: inset 0 0 0 1px var(--yg-hair); border-radius: var(--radius); }
 .yw-root.yw-root[data-skin="resonance"] .yw-tray-empty { font-family: var(--yg-serif); font-style: italic; font-size: 13.5px; padding-left: 10px; }
