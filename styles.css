@@ -1145,6 +1145,10 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root .yw-card .yw-t { font-family: var(--font-title); font-weight: 600; font-size: calc(13.5px * var(--title-scale)); line-height: 1.25; overflow-wrap: anywhere; color: var(--title); }
 .yw-root .yw-card .yw-b { margin-top: 4px; font-size: 12.5px; line-height: 1.42; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .yw-root .yw-titles .yw-card:not(.yw-is-open) .yw-b { display: none; }
+/* a note stretched by its row (Snap) lets its preview run into the extra height; weave.ts sets the line count.
+   Size containment keeps the longer preview from making the row itself taller. */
+.yw-root .yw-card.yw-fills:not(.yw-is-open) { display: flex; flex-direction: column; }
+.yw-root .yw-card.yw-fills:not(.yw-is-open) .yw-b { flex: 1 0 auto; contain: size; contain-intrinsic-height: 3lh; -webkit-line-clamp: var(--yw-lines, 3); max-height: calc(var(--yw-lines, 3) * 1lh); }
 .yw-root .yw-card.yw-is-open .yw-b { display: block; color: var(--fg); }
 .yw-root .yw-card .yw-open { display: none; margin-top: 8px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12px; padding: 5px 11px; }
 .yw-root .yw-card.yw-is-open .yw-open { display: inline-block; }
