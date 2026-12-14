@@ -265,7 +265,12 @@ export default class YarnPlugin extends Plugin {
 				}),
 			);
 			this.registerEvent(this.app.vault.on("delete", (f) => this.forEachWeave((v) => v.file === f && v.leaf.detach())));
-			this.registerEvent(this.app.vault.on("rename", (f, old) => this.forEachWeave((v) => v.file === f && v.renamed(old))));
+			this.registerEvent(
+				this.app.vault.on("rename", (f, old) => {
+					this.noteRenamed(f, old);
+					this.forEachWeave((v) => (v.file === f ? v.renamed(old) : v.sourceChanged()));
+				}),
+			);
 			this.registerEvent(this.app.workspace.on("css-change", () => this.forEachWeave((v) => v.weave?.restyle())));
 			this.registerEvent(this.app.metadataCache.on("changed", (file) => this.forEachView((v) => v.board?.styleChanged(file.path))));
 			this.registerEvent(this.app.workspace.on("css-change", () => this.forEachView((v) => v.board?.restyle())));
@@ -468,6 +473,87 @@ export default class YarnPlugin extends Plugin {
 	forEachWeave(fn: (v: WeaveView) => void): void {
 		for (const leaf of this.app.workspace.getLeavesOfType(WEAVE_VIEW)) {
 			if (leaf.view instanceof WeaveView) fn(leaf.view);
+		}
+	}
+
+	// ---------- weaves and renamed notes ----------
+	// A weave lives in a code block, and Obsidian does not update links inside code blocks when a
+	// note is renamed or moved. So we remember renames, let a weave's old links still find their
+	// note, and rewrite the blocks of the weaves that link to it.
+
+	/** Old path (lower case) to new path, for files renamed or moved since Yarn loaded. */
+	private renames = new Map<string, string>();
+	private renameQueue = new Set<string>();
+	private renameTimer = 0;
+
+	private noteRenamed(f: TFile | TFolder | { path: string }, oldPath: string): void {
+		const pairs: Array<[string, string]> = [];
+		const walk = (x: unknown, from: string) => {
+			if (x instanceof TFile) pairs.push([from, x.path]);
+			else if (x instanceof TFolder) for (const c of x.children) walk(c, from + "/" + c.name);
+		};
+		walk(f, oldPath);
+		for (const [from, to] of pairs) {
+			for (const [k, v] of this.renames) if (v === from) this.renames.set(k, to); // renamed again
+			this.renames.delete(to.toLowerCase()); // renamed back
+			this.renames.set(from.toLowerCase(), to);
+			this.renameQueue.add(to);
+		}
+		// Obsidian updates the links in other notes a moment after the rename; follow it once it has.
+		window.clearTimeout(this.renameTimer);
+		this.renameTimer = window.setTimeout(() => void this.fixWeavesAfterRename(), 2000);
+	}
+
+	/** Where a link in `sourcePath` points: the file it names, or the file it named before a rename. */
+	linkDest(link: string, sourcePath: string): TFile | null {
+		const d = this.app.metadataCache.getFirstLinkpathDest(link, sourcePath);
+		if (d || !this.renames.size) return d;
+		const l = link.trim().toLowerCase();
+		if (!l) return null;
+		for (const [from, to] of this.renames) {
+			const bare = from.replace(/\.md$/, "");
+			if (from === l || bare === l || from.endsWith("/" + l) || bare.endsWith("/" + l)) {
+				const f = this.file(to);
+				if (f) return f;
+			}
+		}
+		return null;
+	}
+
+	/** Read a note's weave and bring it in step with the note's links. `body` is the block as it stands (null if none). */
+	readWeave(file: TFile, text: string): { model: WeaveModel; dirty: boolean; body: string | null } {
+		const w = this.settings.weave;
+		const defaults = { left: w.defLeft, thread: w.defThread, right: w.defRight };
+		const dest = (link: string) => this.linkDest(link, file.path);
+		// Two links are the same note if they resolve to the same file.
+		const keyOf = (link: string) => dest(link)?.path ?? "?" + link.toLowerCase();
+		// only notes can be woven: links to images, PDFs and the like are left out
+		const links = extractLinks(text).filter((l) => {
+			const d = dest(l.link);
+			return !d || d.extension === "md";
+		});
+		const block = findBlock(text);
+		if (!block || !block.body.trim()) return { model: seedWeave(text, links, keyOf, defaults), dirty: true, body: null };
+		const model = parseWeave(block.body, defaults);
+		return { model, dirty: reconcile(model, links, keyOf), body: block.body };
+	}
+
+	/** Rewrite the weave blocks (in notes that are not open as a weave) that still name renamed notes by their old links. */
+	private async fixWeavesAfterRename(): Promise<void> {
+		const moved = [...this.renameQueue];
+		this.renameQueue.clear();
+		const open = new Set<string>();
+		this.forEachWeave((v) => v.file && open.add(v.file.path)); // an open weave saves itself
+		const resolved = this.app.metadataCache.resolvedLinks;
+		for (const path in resolved) {
+			if (open.has(path) || !moved.some((m) => resolved[path][m])) continue;
+			const f = this.file(path);
+			if (!f || f.extension !== "md") continue;
+			if (!findBlock(await this.app.vault.cachedRead(f))) continue;
+			await this.app.vault.process(f, (text) => {
+				const { model, dirty, body } = this.readWeave(f, text);
+				return dirty && body !== null ? replaceBlock(text, serializeWeave(model)) : text;
+			});
 		}
 	}
 
@@ -973,28 +1059,15 @@ class WeaveView extends ItemView {
 		}
 	}
 
-	private get defaults() {
-		const w = this.plugin.settings.weave;
-		return { left: w.defLeft, thread: w.defThread, right: w.defRight };
-	}
 	private dest(link: string): TFile | null {
-		return this.file ? this.app.metadataCache.getFirstLinkpathDest(link, this.file.path) : null;
+		return this.file ? this.plugin.linkDest(link, this.file.path) : null;
 	}
-	/** Two links are the same note if they resolve to the same file. */
-	private keyOf = (link: string): string => this.dest(link)?.path ?? "?" + link.toLowerCase();
 
 	/** Read the note and bring its weave in step with its links. Returns the model and whether the block needs rewriting. */
 	private read(text: string): { model: WeaveModel; dirty: boolean } {
-		// only notes can be woven: links to images, PDFs and the like are left out
-		const links = extractLinks(text).filter((l) => {
-			const d = this.dest(l.link);
-			return !d || d.extension === "md";
-		});
-		const block = findBlock(text);
-		if (!block || !block.body.trim()) return { model: seedWeave(text, links, this.keyOf, this.defaults), dirty: true };
-		const model = parseWeave(block.body, this.defaults);
-		const dirty = reconcile(model, links, this.keyOf);
-		this.lastBody = block.body;
+		const file = this.file as TFile;
+		const { model, dirty, body } = this.plugin.readWeave(file, text);
+		if (body !== null) this.lastBody = body;
 		return { model, dirty };
 	}
 
@@ -1016,7 +1089,11 @@ class WeaveView extends ItemView {
 				const pv = buildPreview(await this.app.vault.cachedRead(d), d.basename, 12);
 				return pv.lines.map((l) => (l.kind === "bullet" ? "• " : l.kind === "task" ? (l.done ? "☑ " : "☐ ") : "") + l.text).join("\n") + (pv.truncated ? " …" : "");
 			},
-			open: (link) => void this.app.workspace.openLinkText(link, file.path, !Platform.isMobile),
+			open: (link) => {
+				const d = this.dest(link);
+				if (d) void this.app.workspace.getLeaf(!Platform.isMobile).openFile(d);
+				else void this.app.workspace.openLinkText(link, file.path, !Platform.isMobile);
+			},
 			openSource: () => void this.app.workspace.getLeaf(Platform.isMobile ? false : "tab").openFile(file, { active: true }),
 			save: (m) => this.queueSave(m),
 			ui: p.settings.weave,
