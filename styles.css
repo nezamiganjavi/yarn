@@ -1126,7 +1126,7 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root .yw-loose.yw-is-min .yw-loose-head { border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent); border-radius: var(--radius); padding-right: 10px; }
 .yw-root .yw-loose.yw-is-target .yw-loose-head, .yw-root .yw-loose.yw-is-target .yw-tray { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .yw-root .yw-loose-head .yw-chev { pointer-events: none; display: inline-flex; align-items: center; justify-content: center; }
-.yw-root .yw-loom { overflow-x: auto; padding: 8px 8px 4px; margin: -8px -8px 0; }
+.yw-root .yw-loom { overflow-x: auto; overflow-y: hidden; padding: 8px 8px 4px; margin: -8px -8px 0; }
 .yw-root .yw-lanes, .yw-root .yw-row { display: grid; grid-template-columns: var(--cols); column-gap: var(--gap); }
 .yw-root .yw-lane-name { min-width: 0; width: 100%; box-sizing: border-box; border: 0; background: transparent; border-radius: 6px; padding: 3px 2px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; text-align: center; text-overflow: ellipsis; }
 .yw-root .yw-rows { display: flex; flex-direction: column; padding: 4px 0; min-height: 56px; }
