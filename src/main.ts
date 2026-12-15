@@ -21,6 +21,7 @@ import {
 	MarkdownPostProcessorContext,
 	normalizePath,
 	setIcon,
+	Scope,
 } from "obsidian";
 import { Board, BoardHost, BoardState, NoteRef, NoteStyle, SearchTiming } from "./board";
 import { SearchIndex } from "./searchindex";
@@ -211,6 +212,16 @@ export default class YarnPlugin extends Plugin {
 				if (f instanceof TFile && f.extension === "md") menu.addItem((i) => i.setTitle("Open as weave").setIcon(WEAVE_ICON).onClick(() => void this.openWeave(f)));
 			}),
 		);
+		this.addCommand({
+			id: "weave-find",
+			name: "Find a note in this weave",
+			checkCallback: (checking) => {
+				const v = this.app.workspace.getActiveViewOfType(WeaveView);
+				if (!v?.weave) return false;
+				if (!checking) v.weave.openFind();
+				return true;
+			},
+		});
 		this.registerMarkdownCodeBlockProcessor("weave", (src, elm, ctx) => this.renderWeaveEmbed(src, elm, ctx));
 		this.addCommand({
 			id: "copy-layout-report",
@@ -1013,6 +1024,12 @@ class WeaveView extends ItemView {
 	constructor(leaf: WorkspaceLeaf, plugin: YarnPlugin) {
 		super(leaf);
 		this.plugin = plugin;
+		// Ctrl/Cmd+F finds a note in the weave, as it finds text in a note
+		this.scope = new Scope(this.app.scope);
+		this.scope.register(["Mod"], "f", () => {
+			this.weave?.openFind();
+			return false;
+		});
 	}
 
 	getViewType(): string {
@@ -1088,6 +1105,18 @@ class WeaveView extends ItemView {
 				if (!d) return "";
 				const pv = buildPreview(await this.app.vault.cachedRead(d), d.basename, 12);
 				return pv.lines.map((l) => (l.kind === "bullet" ? "• " : l.kind === "task" ? (l.done ? "☑ " : "☐ ") : "") + l.text).join("\n") + (pv.truncated ? " …" : "");
+			},
+			// the board's search index: notes it has already read are free, and what is read here helps the board too
+			searchText: async (link) => {
+				const d = this.dest(link);
+				if (!d) return "";
+				const note = { id: d.path, title: d.basename, mtime: d.stat.mtime };
+				if (!p.searchIndex.has(note)) await p.searchIndex.fill([note]);
+				return p.searchIndex.text(note) ?? "";
+			},
+			noteText: async (link) => {
+				const d = this.dest(link);
+				return d ? this.app.vault.cachedRead(d) : "";
 			},
 			open: (link) => {
 				const d = this.dest(link);
