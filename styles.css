@@ -1085,8 +1085,8 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root.yw-root[data-skin="indigo"][data-mode="dark"] { --bg: #12172b; --chrome: #12172b; --sunk: #1a2140; --card: #252e55; --line: #3a4576; --fg: #e6eaf8; --title: #f2f4fc; --muted: #a3add0; --on-bg: #a3add0; --accent: #9fb2ff; --on-accent: #12172b; --thread: #e9edfb; --on-thread: #1a2140; --left-bg: #2c3a78; --left-line: #4557a8; --right-bg: #454030; --right-line: #6b6344; --loose-bg: #1f274a; --loose-line: #4a568c; --lift: 0 12px 28px rgba(0, 0, 0, .55); }
 .yw-root.yw-root[data-skin="margin"] { --bg: #fbfbfa; --chrome: #fbfbfa; --sunk: #fbfbfa; --card: #fbfbfa; --line: #cfcfcc; --fg: #1d1d1f; --title: #1d1d1f; --muted: #5d5d61; --on-bg: #5d5d61; --accent: #1d1d1f; --on-accent: #fbfbfa; --thread: #b3362b; --on-thread: #fbfbfa; --left-bg: transparent; --left-line: #b3362b; --right-bg: transparent; --right-line: #2c4f9e; --loose-bg: transparent; --loose-line: #cfcfcc; --shadow: none; --lift: 0 2px 4px rgba(0, 0, 0, .10), 0 14px 30px rgba(0, 0, 0, .16); --font-title: "Newsreader", "Iowan Old Style", Charter, "Noto Serif", Georgia, serif; --title-scale: 1.14; --radius: 2px; --radius-zone: 0px; --thread-w: 1px; --thread-bg: var(--line); }
 .yw-root.yw-root[data-skin="margin"][data-mode="dark"] { --bg: #18181a; --chrome: #18181a; --sunk: #18181a; --card: #18181a; --line: #3d3d42; --fg: #e8e6e1; --title: #f1efea; --muted: #a5a39e; --on-bg: #a5a39e; --accent: #e8e6e1; --on-accent: #18181a; --thread: #f0857a; --on-thread: #18181a; --left-line: #f0857a; --right-line: #8fb0f5; --loose-line: #3d3d42; --lift: 0 2px 4px rgba(0, 0, 0, .4), 0 14px 30px rgba(0, 0, 0, .55); }
-.yw-root.yw-root[data-skin="snap"] { --bg: #f7f4fb; --chrome: #f7f4fb; --sunk: #ebe6f5; --card: #fffefe; --line: #cdc4e0; --fg: #2a2733; --title: #2a2733; --muted: #6a6578; --on-bg: #6a6578; --accent: #7b7fe0; --on-accent: #ffffff; --thread: #7b7fe0; --on-thread: #ffffff; --left-bg: #fbdfe8; --left-line: #e9b5c6; --right-bg: #d9e8fb; --right-line: #adc8ec; --loose-bg: #d8f0e4; --loose-line: #a9d6c0; --shadow: none; --lift: 0 8px 18px rgba(60, 50, 90, .20), 0 20px 40px rgba(60, 50, 90, .14); --radius: 10px; --radius-zone: 18px; --gap: 0px; --thread-w: 0px; }
-.yw-root.yw-root[data-skin="snap"][data-mode="dark"] { --bg: #17161d; --chrome: #17161d; --sunk: #201e2a; --card: #2e2b3c; --line: #4a4660; --fg: #eceaf4; --title: #eceaf4; --muted: #a9a5ba; --on-bg: #a9a5ba; --accent: #a9acf5; --on-accent: #17161d; --thread: #a9acf5; --on-thread: #17161d; --left-bg: #4f3040; --left-line: #7a4c62; --right-bg: #293c5a; --right-line: #40598a; --loose-bg: #26453a; --loose-line: #3d6a59; --lift: 0 8px 18px rgba(0, 0, 0, .5), 0 20px 40px rgba(0, 0, 0, .4); }
+.yw-root.yw-root[data-skin="snap"] { --bg: #f6f4ef; --chrome: #f6f4ef; --sunk: #ebe8e0; --card: #fffdf9; --line: #d8d2c4; --fg: #26231d; --title: #26231d; --muted: #6b665b; --on-bg: #6b665b; --accent: #c2623a; --on-accent: #ffffff; --thread: #c2623a; --on-thread: #ffffff; --left-bg: #f6e3c8; --left-line: #e3c49a; --right-bg: #dde7d3; --right-line: #b9cba9; --loose-bg: #e9e4d8; --loose-line: #cfc7b4; --shadow: none; --lift: 0 8px 18px rgba(70, 55, 30, .18), 0 20px 40px rgba(70, 55, 30, .12); --radius: 10px; --radius-zone: 18px; --gap: 0px; --thread-w: 0px; }
+.yw-root.yw-root[data-skin="snap"][data-mode="dark"] { --bg: #1a1815; --chrome: #1a1815; --sunk: #24211c; --card: #2f2b25; --line: #4a443a; --fg: #efeae0; --title: #efeae0; --muted: #aaa293; --on-bg: #aaa293; --accent: #e58a62; --on-accent: #1a1815; --thread: #e58a62; --on-thread: #1a1815; --left-bg: #4a3a24; --left-line: #7a6038; --right-bg: #2f3d2c; --right-line: #4f6648; --loose-bg: #38342b; --loose-line: #5a5445; --lift: 0 8px 18px rgba(0, 0, 0, .5), 0 20px 40px rgba(0, 0, 0, .4); }
 .yw-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .yw-root .yw-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 10px; background: var(--chrome); padding-left: 12px; padding-right: 12px; border-bottom: 1px solid var(--line); }
 .yw-root .yw-bar-title { flex: 1 1 180px; min-width: 0; }
@@ -2261,3 +2261,150 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root :is(.yw-basket, .yw-loose) .yw-tray.yw-more { --fe: var(--fl); }
 .yw-root :is(.yw-basket, .yw-loose) .yw-tray:is(.yw-more, .yw-more-start) { --fade: transparent, #000 var(--fs), #000 calc(100% - var(--fe)), transparent; -webkit-mask-image: linear-gradient(to bottom, var(--fade)); mask-image: linear-gradient(to bottom, var(--fade)); }
 .yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray:is(.yw-more, .yw-more-start) { -webkit-mask-image: linear-gradient(to right, var(--fade)); mask-image: linear-gradient(to right, var(--fade)); }
+
+/* ================= Resonance, fused (the Snap form) =================
+   A scene is a basin pressed into the surface. What is placed on its thread is one raised piece of that surface:
+   the thread notes run together into a single slab, side notes are wings of the same piece, and the seams between
+   notes are fine scored lines. Loose notes and the basket stay separate pieces. A note under the pointer comes
+   free of the slab and floats on its light; a carried note leaves a hollow behind.
+   The slab's outer shadow is drawn by one layer per cell beneath the notes, so the notes themselves carry no
+   shadow at rest and the shadow follows the outline of the whole piece. */
+.yw-root .yw-seam { position: absolute; left: 0; top: 0; z-index: 49; pointer-events: none; opacity: 0; border-radius: 3px; background: var(--accent); transition: transform 170ms cubic-bezier(.2, .8, .2, 1), width 170ms cubic-bezier(.2, .8, .2, 1), height 170ms cubic-bezier(.2, .8, .2, 1), opacity 140ms ease; will-change: transform; }
+.yw-root .yw-seam.yw-on { opacity: 1; }
+.yw-root .yw-seam[data-kind="box"] { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent); border-radius: var(--radius); }
+.yw-root.yw-is-seam .yw-loose.yw-is-target .yw-tray, .yw-root.yw-is-seam .yw-loose.yw-is-target .yw-loose-head { background: transparent; }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam { background: none; box-shadow: none; border-radius: 0; --sm-core: oklch(from var(--yg-accent) calc(l + .06) calc(c + .04) h); }
+/* a hairline of light in the seam, tapering out at both ends, and a soft bloom breathing around it */
+.yw-root.yw-root[data-skin="resonance"] .yw-seam::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; margin-top: -.75px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--sm-core) 7%, var(--sm-core) 93%, transparent); filter: drop-shadow(0 0 3px var(--yg-g2)) drop-shadow(0 0 1px var(--yg-g1)); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam::before { content: ""; position: absolute; left: 3%; right: 3%; top: 50%; height: 26px; margin-top: -13px; background: radial-gradient(closest-side, color-mix(in oklab, var(--yg-g2) 95%, transparent), color-mix(in oklab, var(--yg-g1) 38%, transparent) 50%, transparent); animation: yg-seam 1500ms ease-in-out infinite alternate; }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="v"]::after { left: 50%; right: auto; top: 0; bottom: 0; width: 1.5px; height: auto; margin: 0 0 0 -.75px; background: linear-gradient(transparent, var(--sm-core) 7%, var(--sm-core) 93%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="v"]::before { left: 50%; right: auto; top: 3%; bottom: 3%; width: 26px; height: auto; margin: 0 0 0 -13px; animation-name: yg-seam-v; }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"] { border-radius: var(--radius); background: color-mix(in oklab, var(--yg-g2) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sm-core) 55%, transparent), inset 0 0 14px -2px color-mix(in oklab, var(--yg-g2) 45%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"]::before, .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"]::after { display: none; }
+@keyframes yg-seam { from { opacity: .55; transform: scaleY(.7); } to { opacity: 1; transform: scaleY(1.2); } }
+@keyframes yg-seam-v { from { opacity: .55; transform: scaleX(.7); } to { opacity: 1; transform: scaleX(1.2); } }
+@media (prefers-reduced-motion: reduce) { .yw-root.yw-root[data-skin="resonance"] .yw-seam::before { animation: none; } }
+.theme-dark .yw-root.yw-root[data-skin="resonance"] .yw-seam, .yw-root.yw-root[data-skin="resonance"][data-mode="dark"] .yw-seam { --sm-core: color-mix(in oklab, var(--yg-g2), #fff 35%); }
+.yw-root.yw-root[data-skin="resonance"].yw-is-seam .yw-loose.yw-is-target .yw-tray, .yw-root.yw-root[data-skin="resonance"].yw-is-seam .yw-loose.yw-is-target .yw-loose-head { box-shadow: none; background: transparent; }
+/* back over the place it came from: the hollow lights up instead of a seam */
+.yw-root.yw-root[data-skin="resonance"].yw-is-home .yw-card.yw-is-slot { box-shadow: var(--sg-hollow, var(--yg-well)), 0 0 0 1.5px color-mix(in oklab, var(--yg-accent) 40%, transparent), 0 0 14px -2px color-mix(in oklab, var(--yg-g2) 60%, transparent) !important; }
+
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] {
+	--sg-r: 15px;
+	--sg-floor: color-mix(in oklab, var(--yg-ground), oklch(0.55 0.09 300) 3.2%);
+	--sg-hollow: inset 0 0 0 1px color-mix(in oklab, var(--yg-lip) 60%, transparent), inset 0 1px 3px color-mix(in oklab, var(--yg-well-a) 80%, transparent), inset 3px 4px 9px -1px var(--yg-well-a), inset -2px -2px 6px var(--yg-well-b);
+	--sg-groove: rgba(96, 72, 150, .13);
+	--sg-groove-hi: transparent;
+	--sg-slab: 0 0 0 1px var(--yg-edge), 0 1px 2px var(--yg-contact), -2px -2px 6px var(--yg-hi),
+		-6px 9px 20px -9px color-mix(in oklab, var(--sa) 42%, transparent), 6px 10px 22px -9px color-mix(in oklab, var(--sb) 42%, transparent);
+	--sa: var(--yg-g1); --sb: var(--yg-g2);
+}
+.theme-dark .yw-root.yw-root[data-skin="resonance"][data-form="snap"], .yw-root.yw-root[data-skin="resonance"][data-form="snap"][data-mode="dark"] {
+	--sg-groove: rgba(0, 0, 0, .5);
+	--sg-groove-hi: rgba(255, 255, 255, .045);
+	--sg-floor: color-mix(in oklab, var(--yg-ground), #000 22%);
+	--sg-slab: 0 0 0 1px var(--yg-edge), 0 1px 2px var(--yg-contact), inset 0 1px 0 var(--yg-hi),
+		-6px 9px 22px -9px color-mix(in oklab, var(--sa) 34%, transparent), 6px 10px 24px -9px color-mix(in oklab, var(--sb) 34%, transparent);
+}
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-wrap { --gap: 0px; }
+/* the basin: its floor sits a shade below the surface, so the white slab stands out of it */
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-scene { background: var(--sg-floor); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows { padding: 2px 0 4px; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row { padding: 0; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell { gap: 0; padding-left: 0; --rtl: 0px; --rtr: 0px; --rbr: 0px; --rbl: 0px; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row:first-child .yw-cell.yw-mid { --rtl: var(--sg-r); --rtr: var(--sg-r); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row:last-child .yw-cell.yw-mid { --rbl: var(--sg-r); --rbr: var(--sg-r); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-L { --rtl: var(--sg-r); --rbl: var(--sg-r); --sa: oklch(from var(--lane-l) l c calc(h - 16)); --sb: oklch(from var(--lane-l) l c calc(h + 16)); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-R { --rtr: var(--sg-r); --rbr: var(--sg-r); --sa: oklch(from var(--lane-r) l c calc(h - 16)); --sb: oklch(from var(--lane-r) l c calc(h + 16)); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-L:is(.yw-has, .yw-bridge) + .yw-cell.yw-mid { --rtl: 0px; --rbl: 0px; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-mid:has(+ .yw-cell.yw-R:is(.yw-has, .yw-bridge)) { --rtr: 0px; --rbr: 0px; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-L:is(.yw-has, .yw-bridge) + .yw-cell.yw-L, .yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-R:has(+ .yw-cell.yw-R:is(.yw-has, .yw-bridge)) { --rtl: 0px; --rbl: 0px; --rtr: 0px; --rbr: 0px; }
+
+/* the layer beneath each filled cell: the body of the slab and its shadow on the basin floor */
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row .yw-cell::before { display: none; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row .yw-cell:is(.yw-mid, .yw-has, .yw-bridge)::before {
+	content: ""; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; z-index: -1; filter: none; pointer-events: none;
+	border-radius: var(--rtl) var(--rtr) var(--rbr) var(--rbl);
+	background: var(--yg-surface);
+	box-shadow: var(--sg-slab);
+}
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-side .yw-card::after, .yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-side .yw-card::before, .yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-bridge::after { display: none; }
+
+/* a note in the slab */
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-mid .yw-card, .yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-side .yw-card:last-child { flex: 1; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-card {
+	--l: 0; --g: 0; --bk: 0;
+	--k: 0px;
+	--seam-t: 0 0 0 transparent; --seam-s: 0 0 0 transparent;
+	border: 0; border-image: none;
+	border-radius: var(--k);
+	background-color: var(--yg-surface);
+	background-image: none;
+	translate: 0 calc(var(--l) * -3px);
+	box-shadow: var(--seam-t), var(--seam-s),
+		0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent), var(--yg-glow);
+	transition: --l 320ms var(--yg-flow), --g 360ms ease;
+}
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell > .yw-card:first-child { border-top-left-radius: max(var(--rtl), var(--k)); border-top-right-radius: max(var(--rtr), var(--k)); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell > .yw-card:last-child { border-bottom-left-radius: max(var(--rbl), var(--k)); border-bottom-right-radius: max(var(--rbr), var(--k)); }
+/* seams: a scored line where two notes of the slab meet (and none on its outer edge) */
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row + .yw-row .yw-cell.yw-mid > .yw-card,
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-side > .yw-card + .yw-card,
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row:has(> .yw-cell:nth-child(1):is(.yw-has, .yw-bridge)) + .yw-row > .yw-cell.yw-side:nth-child(1) > .yw-card:first-child,
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row:has(> .yw-cell:nth-child(2):is(.yw-has, .yw-bridge)) + .yw-row > .yw-cell.yw-side:nth-child(2) > .yw-card:first-child,
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row:has(> .yw-cell:nth-child(3):is(.yw-has, .yw-bridge)) + .yw-row > .yw-cell.yw-side:nth-child(3) > .yw-card:first-child,
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row:has(> .yw-cell:nth-child(4):is(.yw-has, .yw-bridge)) + .yw-row > .yw-cell.yw-side:nth-child(4) > .yw-card:first-child,
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-row:has(> .yw-cell:nth-child(5):is(.yw-has, .yw-bridge)) + .yw-row > .yw-cell.yw-side:nth-child(5) > .yw-card:first-child {
+	--seam-t: inset 0 1px 0 color-mix(in oklab, var(--sg-groove) calc(100% - 100% * var(--l)), transparent), inset 0 2px 0 color-mix(in oklab, var(--sg-groove-hi) calc(100% - 100% * var(--l)), transparent);
+}
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-L > .yw-card { --seam-s: inset -1px 0 0 color-mix(in oklab, var(--sg-groove) calc(100% - 100% * var(--l)), transparent); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-R > .yw-card { --seam-s: inset 1px 0 0 color-mix(in oklab, var(--sg-groove) calc(100% - 100% * var(--l)), transparent); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-side .yw-card { box-shadow: var(--seam-t), var(--seam-s), 0 0 0 1px color-mix(in oklab, var(--yg-edge) calc(100% * var(--l)), transparent), 0 1px 2px color-mix(in oklab, var(--yg-contact) calc(100% * var(--l)), transparent), var(--yg-glow); }
+
+/* under the pointer a note comes free of the slab: it rises, rounds off, and its light fills in beneath */
+@media (hover: hover) {
+	.yw-root.yw-root[data-skin="resonance"][data-form="snap"]:not(.yw-is-dragging) .yw-rows .yw-card:hover { --l: 1; --g: 1; --bk: 0; z-index: 1; transition: --l 320ms var(--yg-flow), --g 1000ms cubic-bezier(.25, .3, .3, 1) 200ms; }
+}
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-card.yw-is-pressing { --l: 0 !important; --g: 0; --bk: 0; transform: none; transition: --l 160ms ease 80ms, --g 160ms ease 80ms; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-card.yw-is-found { --l: 1; --g: 1; z-index: 1; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-card.yg-landed { z-index: 1; }
+/* the hollow a carried note leaves, and the place a note is about to take (when the notes make room as it moves) */
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-card.yw-is-slot { --l: 0 !important; --g: 0 !important; translate: none; background: var(--sg-floor) !important; box-shadow: var(--sg-hollow) !important; border-radius: max(5px, var(--rtl)) max(5px, var(--rtr)) max(5px, var(--rbr)) max(5px, var(--rbl)); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-card.yw-is-carried:not(.yw-is-slot) { opacity: .4; }
+
+/* the thread itself: a fine line of light inlaid down the slab, with each beat's number as a bead on it */
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] { --st: 10px; --st-under: color-mix(in oklab, var(--thread-bg) 17%, transparent); --st-eye: transparent; }
+/* It runs under each note, where it shows only as a faint trace, and comes up to stitch across every seam and over
+   the two ends of the slab. A stitch at the top of each note, one at the bottom and the trace between; the landing wave in feel.ts moves the
+   stitches sideways through --w1 (top) and --w2 (bottom). */
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-mid .yw-card {
+	padding-left: 24px; --tx: 11px;
+	background-image: linear-gradient(var(--st-eye), var(--st-eye)), linear-gradient(var(--st-eye), var(--st-eye)), linear-gradient(var(--thread-bg), var(--thread-bg)), linear-gradient(var(--thread-bg), var(--thread-bg)), linear-gradient(var(--st-under), var(--st-under));
+	background-repeat: no-repeat;
+	background-position: calc(var(--tx) - 1px) calc(var(--st) - 1px), calc(var(--tx) - 1px) calc(100% - var(--st) + 1px), calc(var(--tx) + var(--w1, 0px)) 0, calc(var(--tx) + var(--w2, 0px)) 100%, var(--tx) 0;
+	background-size: 4px 1px, 4px 1px, 2px var(--st), 2px var(--st), 2px 100%;
+}
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-card.yw-is-slot { background-image: none !important; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yg-wave { z-index: 2; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yg-wave path { filter: none; stroke-linecap: butt; stroke-width: var(--sw, 2); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yg-wave path.yg-under { stroke: var(--st-under); }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yg-wave path.yg-eye { stroke: var(--st-eye); stroke-width: 1; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-num { top: 10px; left: auto; right: 11px; margin: 0; width: auto; min-width: 0; height: auto; padding: 0; line-height: 1.5; border-radius: 0; background: none; box-shadow: none; translate: none; color: var(--yg-ink-3); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-card:hover .yw-num { translate: none; box-shadow: none; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-num::after { display: none; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"][data-nums="off"] .yw-rows .yw-num { display: none; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-mid .yw-card .yw-t { padding-right: 20px; padding-left: 0; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"][data-nums="off"] .yw-rows .yw-cell.yw-mid .yw-card .yw-t { padding-right: 0; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-mid .yw-grip::after { display: none; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-ghost { background-image: none !important; border-radius: var(--radius) !important; }
+.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-loom { padding: 12px 24px 34px; margin: -12px -24px -28px; }
+@container yw (max-width: 520px) {
+	.yw-root.yw-root[data-skin="resonance"][data-form="snap"] { --sg-r: 12px; }
+	.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-mid .yw-card { padding-left: 20px; --tx: 8px; }
+	.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-num { top: 8px; right: 8px; }
+}
+@media (pointer: coarse) {
+	.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-side .yw-card { padding-left: 13px; }
+	.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-side .yw-grip::after { left: 4px; }
+}
+

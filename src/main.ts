@@ -27,7 +27,7 @@ import { Board, BoardHost, BoardState, NoteRef, NoteStyle, SearchTiming } from "
 import { SearchIndex } from "./searchindex";
 import { FAB_PRESETS } from "./palette";
 import { buildPreview, isPlaceholderTitle } from "./preview";
-import { WEAVE_SKINS, Weave, WeaveHost, WeaveUi } from "./weave";
+import { WEAVE_SKINS, Weave, WeaveHost, WeaveUi, liveSkin } from "./weave";
 import { attachFeel, openFrom } from "./feel";
 import { WeaveModel, allItems, cutLinks, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, uncutLinks } from "./weavemodel";
 
@@ -139,7 +139,7 @@ const DEFAULTS: YarnSettings = {
 	pullTags: false,
 	pullProps: false,
 	pullPropNames: "created",
-	weave: { skin: "yarn", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: "off", trayRows: "full", showNumbers: true, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
+	weave: { skin: "snap", form: "snap", carry: "seam", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: "off", trayRows: "full", showNumbers: true, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
 	weaveFlags: {},
 };
 
@@ -159,6 +159,8 @@ export default class YarnPlugin extends Plugin {
 	async onload(): Promise<void> {
 		this.settings = Object.assign({}, DEFAULTS, await this.loadData());
 		this.settings.weave = Object.assign({}, DEFAULTS.weave, this.settings.weave);
+		// Yarn, Indigo and Quiet are archived: a weave that was set to one of them is drawn in Snap.
+		this.settings.weave.skin = liveSkin(this.settings.weave.skin);
 		this.settings.weaveFlags = this.settings.weaveFlags ?? {};
 
 		this.registerView(VIEW_TYPE, (leaf) => new YarnView(leaf, this));
@@ -1302,7 +1304,7 @@ class YarnSettingTab extends PluginSettingTab {
 						s.globalTheme = v as YarnSettings["globalTheme"];
 						// Weaves follow the global theme, and can still be given another look of their own afterwards.
 						if (s.globalTheme === "resonance") s.weave.skin = "resonance";
-						else if (s.weave.skin === "resonance") s.weave.skin = "yarn";
+						else if (s.weave.skin === "resonance") s.weave.skin = "snap";
 						await save(false);
 						this.plugin.forEachWeave((w) => w.weave?.restyle());
 						this.plugin.updateChrome();
@@ -1526,7 +1528,7 @@ class YarnSettingTab extends PluginSettingTab {
 			.setDesc("How weaves are drawn. You can also switch this from Options inside a weave.")
 			.addDropdown((d) =>
 				d
-					.addOptions(WEAVE_SKINS.reduce<Record<string, string>>((o, k) => ((o[k.id] = k.name), o), {}))
+					.addOptions(WEAVE_SKINS.filter((k) => !k.archived).reduce<Record<string, string>>((o, k) => ((o[k.id] = k.name), o), {}))
 					.setValue(w.skin)
 					.onChange(async (v) => ((w.skin = v), await saveWeave())),
 			);

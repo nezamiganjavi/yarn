@@ -247,27 +247,62 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	// landing is what sends out the ring, wakes the bead on the thread and nudges the notes around it.
 	const landing = new WeakSet<HTMLElement>();
 	// A soft wave runs out along the thread from where a note lands, drawn in place of the straight line of light.
+	const waveRun = new WeakMap<HTMLElement, number>();
 	const wave = (card: HTMLElement) => {
 		const rows = card.closest<HTMLElement>(".yw-rows");
 		const mids = rows ? Array.from(rows.querySelectorAll<HTMLElement>(".yw-row > .yw-cell.yw-mid")) : [];
 		if (!rows || mids.length < 2) return;
 		const host = rows.parentElement as HTMLElement;
 		host.querySelector(".yg-wave")?.remove();
+		const fused = !!rows.closest("[data-form='snap']");
+		const T = 1900, t0 = performance.now();
+		// the same travelling shape either way: how far the thread is pushed sideways at a distance s from the landing
+		const push = (s: number, t: number) => {
+			const front = t * 0.2, fade = Math.min(1, t / 180) * (1 - t / T) ** 1.3;
+			return 2.6 * Math.exp(-(((s - front) / 80) ** 2)) * fade * Math.sin((s - front) / 17);
+		};
+		if (fused) {
+			// Fused: the thread is the stitches drawn in each note's own background. The wave moves those very
+			// stitches sideways (each seam's two halves together) and lets them come back, so there is no second
+			// drawing to swap in and out: what wiggles is what rests.
+			const run = (waveRun.get(rows) ?? 0) + 1;
+			waveRun.set(rows, run);
+			const y0 = card.getBoundingClientRect().top + 21;
+			const cards = mids.map((m) => m.firstElementChild as HTMLElement | null).filter((c): c is HTMLElement => !!c);
+			const ys = cards.map((c) => { const q = c.getBoundingClientRect(); return [Math.abs(q.top - y0), Math.abs(q.bottom - y0)]; });
+			// one push per seam: the stitch's two halves (the bottom of one note, the top of the next) stay in line
+			for (let i = 0; i + 1 < ys.length; i++) ys[i][1] = ys[i + 1][0];
+			const last = cards.map(() => ["", ""]);
+			const step = (now: number) => {
+				const t = now - t0, over = t >= T || waveRun.get(rows) !== run;
+				cards.forEach((c, i) => {
+					for (const j of [0, 1]) {
+						const v = over ? "" : (Math.round(push(ys[i][j], t) * 20) / 20 || 0) + "px";
+						if (v === last[i][j]) continue;
+						last[i][j] = v;
+						if (v && v !== "0px") c.style.setProperty(j ? "--w2" : "--w1", v);
+						else c.style.removeProperty(j ? "--w2" : "--w1");
+					}
+				});
+				if (!over) requestAnimationFrame(step);
+			};
+			return void requestAnimationFrame(step);
+		}
 		const R = host.getBoundingClientRect(), a = mids[0].getBoundingClientRect(), z = mids[mids.length - 1].getBoundingClientRect();
-		const top = a.top + 21 - R.top, h = z.top + 21 - a.top - 21, cx = 12;
+		const lx = 6, ly = 21;
+		const top = a.top + ly - R.top, h = z.top - a.top, cx = 12;
 		if (h < 8) return;
-		const y0 = Math.min(h, Math.max(0, card.getBoundingClientRect().top + 21 - R.top - top));
+		const y0 = Math.min(h, Math.max(0, card.getBoundingClientRect().top + ly - R.top - top));
 		const NS = "http://www.w3.org/2000/svg";
 		const svg = document.createElementNS(NS, "svg");
 		svg.setAttribute("class", "yg-wave");
 		svg.setAttribute("width", "24");
 		svg.setAttribute("height", String(h));
-		svg.style.cssText = `left:${a.left + 6 - cx - R.left + host.scrollLeft}px;top:${top + host.scrollTop}px`;
+		svg.style.cssText = `left:${a.left + lx - cx - R.left + host.scrollLeft}px;top:${top + host.scrollTop}px`;
 		const path = document.createElementNS(NS, "path");
 		svg.appendChild(path);
 		host.appendChild(svg);
 		rows.classList.add("yg-waving");
-		const T = 1900, t0 = performance.now();
 		const draw = (now: number) => {
 			const t = now - t0;
 			if (t >= T || !svg.isConnected) {
@@ -275,14 +310,8 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 				if (!host.querySelector(".yg-wave")) rows.classList.remove("yg-waving");
 				return;
 			}
-			const front = t * 0.2, fade = Math.min(1, t / 180) * (1 - t / T) ** 1.3;
 			let d = "";
-			for (let y = 0; y <= h; y += 3) {
-				const s = Math.abs(y - y0);
-				const env = Math.exp(-(((s - front) / 80) ** 2)) * fade;
-				const x = cx + 2.6 * env * Math.sin((s - front) / 17);
-				d += (y ? "L" : "M") + x.toFixed(2) + " " + y;
-			}
+			for (let y = 0; y <= h; y += 3) d += (y ? "L" : "M") + (cx + push(Math.abs(y - y0), t)).toFixed(2) + " " + y;
 			path.setAttribute("d", d);
 			requestAnimationFrame(draw);
 		};
@@ -291,7 +320,20 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	const impact = (card: HTMLElement) => {
 		const cs = getComputedStyle(card);
 		const hue = cs.getPropertyValue("--yg-accent").trim() || "currentColor";
-		card.animate(
+		// Fused into a slab, a note comes to rest level with its neighbours: it sinks a little past them and settles back.
+		const fused = !!card.closest("[data-form='snap'] .yw-rows");
+		if (fused) {
+			card.classList.add("yg-landed");
+			card.animate(
+				[
+					{ "--l": 1, "--g": 1, easing: "cubic-bezier(.3,0,.6,1)" },
+					{ "--l": -0.45, "--g": 0.85, offset: 0.22, easing: "cubic-bezier(.2,.6,.3,1)" },
+					{ "--l": 0.16, "--g": 0.4, offset: 0.58, easing: "ease-in-out" },
+					{ "--l": 0, "--g": 0 },
+				] as Keyframe[],
+				{ duration: 660 },
+			).finished.then(() => card.classList.remove("yg-landed"), () => card.classList.remove("yg-landed"));
+		} else card.animate(
 			[
 				// --bk 0: the real shadows, not the resting picture, for as long as the note is moving (see styles.css)
 				{ "--l": 1, "--g": 1, "--bk": 0, easing: "cubic-bezier(.3,0,.6,1)" },

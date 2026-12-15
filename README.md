@@ -15,7 +15,7 @@ A roomy, card-based home screen for Obsidian, built for phones:
 - **Google Keep imports.** The Keep importer stores labels as `Keep/Label/Traits`, and Yarn shows those as just `Traits` (`Traits/sub` for sub-labels). Its `Keep/Pinned` and `Keep/Color/…` tags become real Yarn pins and colours, and their chips are hidden. Your notes aren't changed. If you unpin or recolour one of these notes, Yarn saves your choice in the note's properties, and that overrides the Keep tag.
 - **Hidden placeholder titles.** Titles like "Untitled 3", or timestamp names that importers give title-less notes (e.g. `2026-11-09T07_08_55.452-05_00`), are hidden on cards. Plain dates like `2026-11-13` still show.
 - **Checklists and images in previews.** `- [ ]` tasks show as checkboxes, and the first image embedded in a note appears at the top of its card.
-- **Resonance theme.** Under Settings → Global theme, choose **Resonance** instead of **Basic**. Notes rest pressed into one white surface and rise out of it on soft coloured light when you hover them, or when you press and hold one on a phone. Weaves use the same look. Pick its colour of light under **Resonance palette** (Aura, Tide, Ember or Meadow).
+- **Resonance theme.** Under Settings → Global theme, choose **Resonance** instead of **Basic**. Notes rest pressed into one white surface and rise out of it on soft coloured light when you hover them, or when you press and hold one on a phone. In a weave, each scene is a basin pressed into the surface and the notes on its thread are fused into one raised piece, bound by a thread that stitches across the seams between them. Pick its colour of light under **Resonance palette** (Aura, Tide, Ember or Meadow).
 - **Replaces the landing page.** The board opens when Obsidian starts (you can turn this off in settings). Notes open in the same tab, so Back returns you to the board, and the board tries to restore your scroll position and search.
 
 ### On desktop (Windows, macOS, Linux)
@@ -67,7 +67,8 @@ A weave arranges the notes that one note links to. It is meant for a workspace n
 - **Scenes.** Use the arrow in a scene's header to collapse it; the weave remembers collapsed scenes in the note. Drag the grip in a scene's header to move the scene; every scene folds while one is carried and opens again on drop.
 - **Reading.** Cards show the start of each note, and in the Snap look a note stretched to its row's height shows more of its text. Tap a card to read more, and use **Open note** on an opened card to go to the note.
 - **Numbers.** Beats on the thread are numbered. Untick **Number the notes on the thread** under **Options** or in settings to hide the numbers.
-- **Looks.** Yarn, Indigo, Margin, Snap and Quiet, under **Options** or in settings.
+- **Looks.** Snap and Margin, under **Options** or in settings. (Yarn, Indigo and Quiet are archived; a weave that used one of them is shown in Snap.)
+- **Carrying a note.** Nothing rearranges while a note is in the air: the place it left stays open, a line of light marks where it would land, and the notes part once when you let go.
 
 ### How a weave follows its note
 
