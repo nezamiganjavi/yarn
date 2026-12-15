@@ -115,7 +115,7 @@ if (big > 0) {
 	m.scenes = Array.from({ length: 4 }, (_, s) => ({
 		id: "gs" + s,
 		name: `Scene ${s + 1}`,
-		loose: Array.from({ length: 3 }, item),
+		loose: Array.from({ length: Number(params.get("loose")) || 3 }, item),
 		beats: Array.from({ length: big }, (_, b) => {
 			const sides: Record<string, WItem[]> = {};
 			if (L && b % 2 === 0) sides[L.id] = Array.from({ length: 1 + (b % 4 === 0 ? 1 : 0) }, item);
