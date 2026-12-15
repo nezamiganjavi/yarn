@@ -61,10 +61,10 @@ A weave arranges the notes that one note links to. It is meant for a workspace n
 - **Open one.** Run **Yarn: Weave this note** from the command palette, or choose **Open as weave** in a note's file menu. On a phone the weave replaces the note and Back returns to it; on desktop it opens in a new tab.
 - **Scenes and the thread.** Each scene has a middle lane, the thread, that holds its beats in order. Drag a note to move it. On a touch screen, drag by the dotted grip on a card's left edge, or press and hold the card.
 - **Side lanes.** Drop a note left or right of a beat to tie it to that beat. It travels with the beat. Lanes can be added, removed and renamed under **Options**. The eye button at the top right hides the side lanes to save room on a phone, without removing their notes; a thread note with hidden side notes shows a small coloured tab on that edge. Each weave remembers whether its side lanes are hidden.
-- **Loose strip and basket.** Each scene has a strip for notes that belong to no particular beat. The basket at the top holds notes that are not placed yet. Tap the basket's name to fold it to one row that scrolls sideways. Under **Options** or in settings, **Pin the basket** keeps it as a full-width bar at the top or bottom of the view while the scenes scroll; its edges fade while there is more to scroll.
+- **Loose strip and basket.** Each scene has a strip for notes that belong to no particular beat. The basket at the top holds notes that are not placed yet. Tap the basket's or a strip's name to close or open it; closing hides its notes. Under **Options** or in settings, **Open basket and loose strips show** picks all their notes or one row that scrolls sideways, and **Pin the basket** keeps it as a full-width bar at the top or bottom of the view while the scenes scroll; its edges fade while there is more to scroll.
 - **Find a note.** The magnifying glass next to the weave's name (or Ctrl/Cmd+F, or **Yarn: Find a note in this weave**) searches the weave's notes by title and by what they say, and shows where each one sits. Pick one and the weave opens whatever hides it (a collapsed scene, a closed loose strip or basket, hidden side lanes), scrolls it to the middle of the view and lights it up, ready to drag.
 - **Scenes.** Use the arrow in a scene's header to collapse it; the weave remembers collapsed scenes in the note. Drag the grip in a scene's header to move the scene; every scene folds while one is carried and opens again on drop.
-- **Reading.** Cards show the start of each note. Tap a card to read more, and use **Open note** on an opened card to go to the note.
+- **Reading.** Cards show the start of each note, and in the Snap look a note stretched to its row's height shows more of its text. Tap a card to read more, and use **Open note** on an opened card to go to the note.
 - **Numbers.** Beats on the thread are numbered. Untick **Number the notes on the thread** under **Options** or in settings to hide the numbers.
 - **Looks.** Yarn, Indigo, Margin, Snap and Quiet, under **Options** or in settings.
 
@@ -137,7 +137,7 @@ If your vault syncs from a computer (Syncthing, Obsidian Sync with plugin syncin
 - **Long label chips**: a label too long for its card fades out at the edge (the default) or ends in "…".
 - **+ button colour**: nine presets plus the theme accent, or any colour from the picker. The + sign switches between white and dark automatically so it stays readable.
 - **Global theme**: Basic (follows your Obsidian theme) or Resonance, with its palette and whether the search bar and + button fade after a few idle seconds.
-- **Weaves**: the look, the default lanes for new weaves, where each scene keeps its loose strip, and whether thread notes are numbered.
+- **Weaves**: the look, the default lanes for new weaves, where each scene keeps its loose strip, whether open baskets and loose strips show all their notes or one row, and whether thread notes are numbered.
 
 ## Development
 
