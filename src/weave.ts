@@ -76,7 +76,7 @@ export const WEAVE_SKINS: Array<{ id: string; name: string; sw: string[]; archiv
 	{ id: "margin", name: "Margin", sw: ["#fbfbfa", "#b3362b", "#1d1d1f", "#2c4f9e", "#cfcfcc"] },
 	{ id: "snap", name: "Snap", sw: ["#ebe8e0", "#f6e3c8", "#fffdf9", "#dde7d3", "#c2623a"] },
 	{ id: "quiet", name: "Quiet", sw: ["#f5f5f6", "#ffffff", "#74747e", "#dedee2", "#7c5bed"], archived: true },
-	{ id: "resonance", name: "Resonance", sw: ["#f9f8fb", "#ffffff", "#f4a9cf", "#b9a2f5", "#8a3fd6"] },
+	{ id: "resonance", name: "Resonance", sw: ["#f9f8fb", "#ffffff", "var(--yg-g1, #f4a9cf)", "var(--yg-g2, #b9a2f5)", "var(--yg-accent, #8a3fd6)"] }, // follows the chosen Resonance palette
 ];
 
 type Target =
