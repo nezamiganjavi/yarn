@@ -266,3 +266,117 @@ export function seedWeave(text: string, links: FoundLink[], keyOf: (link: string
 	}
 	return m;
 }
+
+// ---------- snipping a note out of the weave ----------
+
+/** Take one note out of the arrangement. A beat's side notes stay in its scene, as loose notes (as when its link is removed). */
+export function removeItem(m: WeaveModel, id: string): WItem | null {
+	let gone: WItem | null = null;
+	const drop = (arr: WItem[]) =>
+		arr.filter((it) => {
+			if (it.id !== id) return true;
+			gone = it;
+			return false;
+		});
+	m.basket = drop(m.basket);
+	for (const sc of m.scenes) {
+		sc.loose = drop(sc.loose);
+		const beats: WBeat[] = [];
+		for (const b of sc.beats) {
+			if (b.item.id === id) {
+				gone = b.item;
+				sc.loose.push(...m.lanes.flatMap((l) => b.sides[l.id] ?? []));
+				continue;
+			}
+			for (const k of Object.keys(b.sides)) b.sides[k] = drop(b.sides[k]);
+			beats.push(b);
+		}
+		sc.beats = beats;
+	}
+	return gone;
+}
+
+const HOLE = "\u0000";
+/** What is left of a line once its links are gone: only a list marker, checkbox, heading mark or punctuation. */
+const BARE = /^\s*(?:>\s*)*(?:#{1,6}|[-*+]|\d+[.)])?\s*(?:\[.\]\s*)?[\s,;.·|&]*$/;
+
+/**
+ * Remove the note's [[links]] from the note text: every one that `hit` says points to it, with or
+ * without an alias or heading. Embeds, front matter and code blocks (the weave block among them)
+ * are left alone. A comma that went with the link goes too, and a line left with nothing but a
+ * list marker is removed whole. Returns the new text and how many links were removed.
+ */
+export function cutLinks(text: string, hit: (link: string) => boolean): { text: string; count: number } {
+	const lines = text.split("\n");
+	const out: string[] = [];
+	let fence = false;
+	let i = 0;
+	let count = 0;
+	if (lines[0]?.replace(/\r$/, "").trim() === "---") {
+		const end = lines.findIndex((l, k) => k > 0 && l.replace(/\r$/, "") === "---");
+		if (end > 0) {
+			out.push(...lines.slice(0, end + 1));
+			i = end + 1;
+		}
+	}
+	for (; i < lines.length; i++) {
+		const line = lines[i];
+		if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+		if (fence || /^\s*(```|~~~)/.test(line)) {
+			out.push(line);
+			continue;
+		}
+		let n = 0;
+		const holed = line.replace(/(!?)\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]/g, (m, bang: string, target: string) => {
+			if (bang || !target.trim() || !hit(target.trim())) return m;
+			n++;
+			return HOLE;
+		});
+		if (!n) {
+			out.push(line);
+			continue;
+		}
+		count += n;
+		const cr = holed.endsWith("\r") ? "\r" : "";
+		let s = cr ? holed.slice(0, -1) : holed;
+		// "[[a]] and [[x]]" -> "[[a]]"; "[[x]] and [[b]]" -> "[[b]]" (only between links: in a sentence "and" stays)
+		s = s.replace(/\]\][ \t]*,?[ \t]+(?:and|or|&)[ \t]+\u0000/g, "]]").replace(/\u0000[ \t]*,?[ \t]+(?:and|or|&)[ \t]+(?=!?\[\[)/g, "");
+		// "a, [[x]]" -> "a"; "[[x]], b" -> "b"; "see [[x]] here" -> "see here"
+		while (s.includes(HOLE)) {
+			const t = s.replace(/[ \t]*,[ \t]*\u0000/, "");
+			if (t !== s) {
+				s = t;
+				continue;
+			}
+			const u = s.replace(/\u0000[ \t]*,[ \t]*/, "");
+			if (u !== s) {
+				s = u;
+				continue;
+			}
+			s = s.replace(/([ \t]?)\u0000([ \t]?)/, (_m, a: string, b: string) => (a && b ? " " : ""));
+		}
+		if (BARE.test(s)) continue;
+		out.push(s + cr);
+	}
+	return { text: out.join("\n"), count };
+}
+
+/**
+ * Put a snip back: if the note outside the weave block is still exactly as the snip left it,
+ * return it to how it was before; otherwise (it was edited since) add the links back as list
+ * lines just above the block. The block itself is set to `body` either way.
+ */
+export function uncutLinks(now: string, before: string, after: string, links: string[], body: string): string {
+	const outside = (t: string) => {
+		const b = findBlock(t);
+		return b ? [t.slice(0, b.start), t.slice(b.end)] : [t, ""];
+	};
+	const [n0, n1] = outside(now), [a0, a1] = outside(after);
+	if (n0 === a0 && n1 === a1) return replaceBlock(before, body);
+	const add = links.map((l) => `- [[${l}]]`).join("\n");
+	const b = findBlock(now);
+	const text = b
+		? now.slice(0, b.start).replace(/\s*$/, "") + "\n\n" + add + "\n\n" + now.slice(b.start)
+		: now.replace(/\s*$/, "") + "\n\n" + add + "\n";
+	return replaceBlock(text, body);
+}

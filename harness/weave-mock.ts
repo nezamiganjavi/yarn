@@ -2,7 +2,7 @@
 // seed / parse / reconcile / save path as in Obsidian. Not shipped in the plugin.
 import { Weave, WeaveHost, WeaveUi } from "../src/weave";
 import { attachFeel } from "../src/feel";
-import { extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, WItem, WeaveModel } from "../src/weavemodel";
+import { cutLinks, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, uncutLinks, WItem, WeaveModel } from "../src/weavemodel";
 
 const BODIES: Record<string, string> = {
 	"He arrives early": "Walks the block twice. Buys a newspaper he can't read.",
@@ -64,6 +64,33 @@ const host: WeaveHost = {
 	open: (link) => log("open " + link),
 	openSource: () => log("open source note"),
 	save,
+	// a plain stand-in for Obsidian's menu (?phone=1: none, as on mobile)
+	menu: params.get("phone")
+		? undefined
+		: (e, items) => {
+				document.querySelector(".mock-menu")?.remove();
+				const m = document.body.appendChild(document.createElement("div"));
+				m.className = "mock-menu";
+				m.style.cssText = `position:fixed;left:${e.clientX}px;top:${e.clientY}px;z-index:99;background:#fff;border:1px solid #ccc;border-radius:6px;padding:4px;font:13px system-ui;box-shadow:0 4px 14px #0002`;
+				for (const it of items) {
+					const b = m.appendChild(document.createElement("div"));
+					b.textContent = it.title;
+					b.dataset.item = it.title;
+					b.style.cssText = `padding:4px 12px;cursor:pointer;${it.warning ? "color:#c62828" : ""}`;
+					b.onclick = () => (m.remove(), it.run());
+				}
+				setTimeout(() => window.addEventListener("pointerdown", (ev) => { if (!m.contains(ev.target as Node)) m.remove(); }, { once: true }));
+			},
+	snip: async (link, m) => {
+		const before = note;
+		note = replaceBlock(cutLinks(note, (l) => keyOf(l) === keyOf(link)).text, serializeWeave(m));
+		const after = note;
+		log("snipped " + link);
+		return async (back) => {
+			note = uncutLinks(note, before, after, [link], serializeWeave(back));
+			log("unsnipped " + link);
+		};
+	},
 	ui,
 	flags: { ...(params.get("bmin") ? { "basket:closed": true } : {}), ...(params.get("hide") ? { "sides:hidden": true } : {}) },
 	saveUi: () => log("ui saved"),
