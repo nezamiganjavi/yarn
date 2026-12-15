@@ -67,6 +67,7 @@ A weave arranges the notes that one note links to. It is meant for a workspace n
 - **Hide a note (desktop).** Right-click a note and choose **Hide** to take it off the board while keeping its place and its link in the weave's note (the weave block marks it `(hidden)`). Hiding a thread note hides its row, side notes included. **Undo** brings it back. To get a hidden note back, choose **Show hidden notes** in the right-click menu or under **Options** (this also works on a phone): hidden notes then show faded, each with an **Unhide** button, until you hide them again or reopen the weave. **Find a note** also finds hidden notes and shows them.
 - **Scenes.** Use the arrow in a scene's header to collapse it; the weave remembers collapsed scenes in the note. Drag the grip in a scene's header to move the scene; every scene folds while one is carried and opens again on drop.
 - **Reading.** Cards show the start of each note, and in the Snap look a note stretched to its row's height shows more of its text. Tap a card to read more, and use **Open note** on an opened card to go to the note.
+- **Width (desktop).** Under **Options** or in settings, **Width** sets how wide the scenes may grow on a wide window: **Narrow** (the original, about 900px), **Medium** (about 1240px) or **Wide** (the whole view). On a phone the weave always fills the screen.
 - **Numbers.** Beats on the thread are numbered. Untick **Number the notes on the thread** under **Options** or in settings to hide the numbers.
 - **Looks.** Snap and Margin, under **Options** or in settings. (Yarn, Indigo and Quiet are archived; a weave that used one of them is shown in Snap.)
 - **Carrying a note.** Nothing rearranges while a note is in the air: the place it left stays open, a line of light marks where it would land, and the notes part once when you let go.
@@ -140,7 +141,7 @@ If your vault syncs from a computer (Syncthing, Obsidian Sync with plugin syncin
 - **Long label chips**: a label too long for its card fades out at the edge (the default) or ends in "…".
 - **+ button colour**: nine presets plus the theme accent, or any colour from the picker. The + sign switches between white and dark automatically so it stays readable.
 - **Global theme**: Basic (follows your Obsidian theme) or Resonance, with its palette and whether the search bar and + button fade after a few idle seconds.
-- **Weaves**: the look, the default lanes for new weaves, where each scene keeps its loose strip, whether open baskets and loose strips show all their notes or one row, and whether thread notes are numbered.
+- **Weaves**: the look, the default lanes for new weaves, where each scene keeps its loose strip, whether open baskets and loose strips show all their notes or one row, how wide the weave may grow on a wide window, and whether thread notes are numbered.
 
 ## Development
 
