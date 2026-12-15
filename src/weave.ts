@@ -18,6 +18,11 @@ export interface WeaveUi {
 	defLeft: string;
 	defThread: string;
 	defRight: string;
+	/** Resonance only: lay the notes out fused together, as the Snap look does. */
+	form?: "snap";
+	/** How a carried note shows where it will land: a line of light at the place while everything holds
+	 * still ("seam"), or the notes rearranging under it as it moves ("live", the default). */
+	carry?: "seam" | "live";
 }
 
 export interface WeaveHost {
@@ -63,12 +68,14 @@ export interface WeaveMenuItem {
 	run(): void;
 }
 
-export const WEAVE_SKINS: Array<{ id: string; name: string; sw: string[] }> = [
-	{ id: "yarn", name: "Yarn", sw: ["#f3f2f6", "#fbf0d4", "#d9567f", "#d9f1ec", "#7c5bed"] },
-	{ id: "indigo", name: "Indigo", sw: ["#e6eaf3", "#dfe7fa", "#2f47a8", "#f3eedf", "#1c2340"] },
+/** The weave looks. An archived look is kept (its styles too) but no longer offered; a weave still set to one
+ * is drawn in Snap. */
+export const WEAVE_SKINS: Array<{ id: string; name: string; sw: string[]; archived?: true }> = [
+	{ id: "yarn", name: "Yarn", sw: ["#f3f2f6", "#fbf0d4", "#d9567f", "#d9f1ec", "#7c5bed"], archived: true },
+	{ id: "indigo", name: "Indigo", sw: ["#e6eaf3", "#dfe7fa", "#2f47a8", "#f3eedf", "#1c2340"], archived: true },
 	{ id: "margin", name: "Margin", sw: ["#fbfbfa", "#b3362b", "#1d1d1f", "#2c4f9e", "#cfcfcc"] },
-	{ id: "snap", name: "Snap", sw: ["#ebe6f5", "#fbdfe8", "#fffefe", "#d9e8fb", "#d8f0e4"] },
-	{ id: "quiet", name: "Quiet", sw: ["#f5f5f6", "#ffffff", "#74747e", "#dedee2", "#7c5bed"] },
+	{ id: "snap", name: "Snap", sw: ["#ebe8e0", "#f6e3c8", "#fffdf9", "#dde7d3", "#c2623a"] },
+	{ id: "quiet", name: "Quiet", sw: ["#f5f5f6", "#ffffff", "#74747e", "#dedee2", "#7c5bed"], archived: true },
 	{ id: "resonance", name: "Resonance", sw: ["#f9f8fb", "#ffffff", "#f4a9cf", "#b9a2f5", "#8a3fd6"] },
 ];
 
@@ -104,6 +111,12 @@ interface Drag {
 	armed: boolean;
 	cool: number;
 	moved: boolean;
+	/** Seam carry: the line of light that marks the landing place, whether the place is where the note
+	 * came from, and whether the pointer or the page has moved since the place was last worked out. */
+	seam: HTMLElement | null;
+	home: boolean;
+	dirty: boolean;
+	baseKey: string;
 }
 
 /** A scene picked up by its grip: all scenes fold to their headers while it is carried. */
@@ -208,6 +221,11 @@ function fullIcon(on: boolean): SVGSVGElement {
 		svg.appendChild(p);
 	}
 	return svg;
+}
+
+/** The look a weave is drawn in: the one asked for, or Snap when that one is archived or unknown. */
+export function liveSkin(id: string | undefined): string {
+	return WEAVE_SKINS.some((k) => k.id === id && !k.archived) ? (id as string) : "snap";
 }
 
 function el<T extends keyof HTMLElementTagNameMap>(tag: T, cls?: string, parent?: HTMLElement | null, text?: string): HTMLElementTagNameMap[T] {
@@ -320,12 +338,13 @@ export class Weave {
 	restyle(): void {
 		const ui = this.host.ui;
 		this.root.dataset.mode = this.host.isDark() ? "dark" : "light";
-		if (ui.skin && ui.skin !== "yarn") this.root.dataset.skin = ui.skin;
-		else delete this.root.dataset.skin;
+		this.root.dataset.skin = liveSkin(ui.skin);
 		if (ui.showNumbers === false) this.root.dataset.nums = "off";
 		else delete this.root.dataset.nums;
 		if (ui.trayRows === "one") this.root.dataset.rows = "one";
 		else delete this.root.dataset.rows;
+		if (ui.form === "snap" && ui.skin === "resonance") this.root.dataset.form = ui.form;
+		else delete this.root.dataset.form;
 		this.syncControls();
 		this.render(false);
 	}
@@ -465,6 +484,7 @@ export class Weave {
 		// Once a note is lifted, the finger moves the note, not the page.
 		document.addEventListener("touchmove", (e) => { if ((this.drag || this.sdrag) && e.cancelable) e.preventDefault(); }, { passive: false, signal: this.ac.signal });
 		b.addEventListener("change", (e) => this.onChange(e), sig);
+		this.scroller.addEventListener("scroll", () => { if (this.drag) this.drag.dirty = true; }, { passive: true, signal: this.ac.signal });
 	}
 
 	private buildPanel(wrap: HTMLElement): void {
@@ -478,7 +498,7 @@ export class Weave {
 
 		el("h3", "", o, "Look");
 		const skins = el("div", "skins", o);
-		for (const s of WEAVE_SKINS) {
+		for (const s of WEAVE_SKINS.filter((k) => !k.archived)) {
 			const b = el("button", "skin", skins);
 			b.dataset.skin = s.id;
 			const sw = el("span", "swatches", b);
@@ -587,7 +607,7 @@ export class Weave {
 		const ui = this.host.ui;
 		const press = (sel: string, on: (e: HTMLElement) => boolean) => this.root.querySelectorAll<HTMLElement>(sel).forEach((b) => b.setAttribute("aria-pressed", String(on(b))));
 		press("[data-density]", (b) => b.dataset.density === ui.density);
-		press("[data-skin]:not(." + K("root") + ")", (b) => b.dataset.skin === (ui.skin || "yarn"));
+		press("[data-skin]:not(." + K("root") + ")", (b) => b.dataset.skin === liveSkin(ui.skin));
 		press("[data-loose-pos]", (b) => b.dataset.loosePos === ui.loosePos);
 		press("[data-basket-pin]", (b) => b.dataset.basketPin === (ui.basketPin || "off"));
 		press("[data-tray-rows]", (b) => b.dataset.trayRows === (ui.trayRows || "full"));
@@ -751,14 +771,15 @@ export class Weave {
 	/** Where each scrolling tray (basket, a scene's loose strip) was scrolled to before a redraw, so
 	 * opening or closing a note in it doesn't send it back to the start. */
 	private trayScroll = new Map<string, [number, number]>();
+	private trayBack: HTMLElement[] = [];
 
 	private tray(parent: HTMLElement, items: WItem[], emptyText: string, key: string): HTMLElement {
 		const t = el("div", "tray", parent);
 		t.dataset.tray = key;
 		items.forEach((it) => t.appendChild(this.card(it)));
 		if (!items.length) el("span", "tray-empty", t, emptyText);
-		const at = this.trayScroll.get(key);
-		if (at) [t.scrollLeft, t.scrollTop] = at;
+		// put back once the whole board is built (see render): setting it here would lay the page out half built
+		if (this.trayScroll.has(key)) this.trayBack.push(t);
 		return t;
 	}
 
@@ -816,8 +837,12 @@ export class Weave {
 		board.className = K("board " + ui.density);
 		board.style.setProperty("--cols", cols.map((c) => (c.side === "M" ? "minmax(118px, 1.4fr)" : "minmax(84px, 1fr)")).join(" "));
 		this.trayScroll.clear();
+		this.trayBack = [];
 		for (const t of this.root.querySelectorAll<HTMLElement>(Q(".tray")))
 			if (t.dataset.tray && (t.scrollLeft || t.scrollTop)) this.trayScroll.set(t.dataset.tray, [t.scrollLeft, t.scrollTop]);
+		// Where the page is scrolled to. The board is emptied and built again below; if anything makes the
+		// browser lay the page out while it is half built, the view is thrown to the top, so it is put back after.
+		const scrollAt = this.scroller.scrollTop;
 		board.replaceChildren();
 
 		const total = state.basket.length + state.scenes.reduce((n, sc) => n + sc.loose.length + sc.beats.length, 0);
@@ -899,6 +924,11 @@ export class Weave {
 		});
 		el("button", "add-scene", board, "+ Add scene").dataset.act = "add-scene";
 		this.fillStretched(stretchy);
+		for (const t of this.trayBack) {
+			const at = this.trayScroll.get(t.dataset.tray || "");
+			if (at) [t.scrollLeft, t.scrollTop] = at;
+		}
+		if (this.scroller.scrollTop !== scrollAt) this.scroller.scrollTop = scrollAt;
 
 		if (before) this.flip(before);
 		this.undoBtn.disabled = !this.undo.length;
@@ -910,7 +940,7 @@ export class Weave {
 	 * ResizeObserver reads card sizes after layout, so nothing is measured while the board is being built. */
 	private fillStretched(rows: HTMLElement[]): void {
 		this.fill?.disconnect();
-		if (this.root.dataset.skin !== "snap" || this.host.ui.density !== "peek" || !rows.length) return;
+		if ((this.root.dataset.skin !== "snap" && this.root.dataset.form !== "snap") || this.host.ui.density !== "peek" || !rows.length) return;
 		this.fill ??= new ResizeObserver((entries) => {
 			let lh = 0;
 			for (const e of entries) {
@@ -945,13 +975,26 @@ export class Weave {
 		this.keyed().forEach((e) => m.set(e.dataset.id || e.dataset.key || "", e.getBoundingClientRect()));
 		return m;
 	}
-	private flip(before: Map<string, DOMRect>): void {
-		const moved: HTMLElement[] = [];
-		this.keyed().forEach((e) => {
+	/** Slide everything that moved from where it was to where it is now. All the places are read first and
+	 * the slides set after, so the page is laid out once however many notes there are. */
+	private flip(before: Map<string, DOMRect>, ms = 190): void {
+		const els = this.keyed();
+		const view = this.root.getBoundingClientRect();
+		const delta = new Map<HTMLElement, [number, number]>();
+		for (const e of els) {
 			const a = before.get(e.dataset.id || e.dataset.key || "");
-			if (!a) return;
+			if (!a) continue;
 			const b = e.getBoundingClientRect();
-			const dx = a.left - b.left, dy = a.top - b.top;
+			// nothing to see: it starts and ends outside the weave
+			if ((a.bottom < view.top - 80 || a.top > view.bottom + 80) && (b.bottom < view.top - 80 || b.top > view.bottom + 80)) continue;
+			delta.set(e, [a.left - b.left, a.top - b.top]);
+		}
+		const moved: HTMLElement[] = [];
+		delta.forEach(([dx, dy], e) => {
+			// a note inside a scene or basket that slides is carried along by it
+			const zone = e.dataset.key ? null : e.closest<HTMLElement>("[data-key]");
+			const z = zone ? delta.get(zone) : null;
+			if (z) { dx -= z[0]; dy -= z[1]; }
 			if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
 			e.style.transition = "none";
 			e.style.transform = `translate(${dx}px,${dy}px)`;
@@ -961,12 +1004,12 @@ export class Weave {
 		this.board.getBoundingClientRect(); // commit the start positions
 		requestAnimationFrame(() =>
 			moved.forEach((e) => {
-				e.style.transition = "transform 190ms cubic-bezier(.2,.9,.25,1)";
+				e.style.transition = `transform ${ms}ms cubic-bezier(.2,.9,.25,1)`;
 				e.style.transform = "";
 			}),
 		);
 		// Don't leave the slide switched on: a note picked up with it would fly in from the corner of the view.
-		window.setTimeout(() => moved.forEach((e) => e.style.transform || (e.style.transition = "")), 260);
+		window.setTimeout(() => moved.forEach((e) => e.style.transform || (e.style.transition = "")), ms + 70);
 	}
 
 	// ---------- moves ----------
@@ -1089,8 +1132,13 @@ export class Weave {
 		if (ids.length > 1) el("span", "more", g, "+" + (ids.length - 1));
 		this.root.appendChild(g);
 		if (!p.touch && p.pid !== undefined) try { g.setPointerCapture(p.pid); } catch { /* pointer already gone */ }
-		this.drag = { id: p.id, ids: new Set(ids), base: clone(this.state), key: null, t: null, ghost: g, ox: p.x - r.left, oy: p.y - r.top, x: p.x, y: p.y, sx: p.x, sy: p.y, armed: false, cool: 0, moved: false };
+		this.drag = { id: p.id, ids: new Set(ids), base: clone(this.state), key: null, t: null, ghost: g, ox: p.x - r.left, oy: p.y - r.top, x: p.x, y: p.y, sx: p.x, sy: p.y, armed: false, cool: 0, moved: false, seam: null, home: true, dirty: true, baseKey: "" };
 		this.root.classList.add(K("is-dragging"));
+		if (this.host.ui.carry === "seam") {
+			this.drag.baseKey = JSON.stringify(this.state);
+			this.drag.seam = el("div", "seam", this.root);
+			this.root.classList.add(K("is-seam"));
+		}
 		if (p.touch && navigator.vibrate) navigator.vibrate(10);
 		this.placeGhost();
 		this.render(false);
@@ -1099,17 +1147,20 @@ export class Weave {
 	/** The ghost is positioned inside the weave's own box: Obsidian's panes clip and offset "fixed" children. */
 	private placeGhost(): void {
 		const d = this.drag as Drag, o = this.root.getBoundingClientRect();
-		d.ghost.style.transform = `translate(${d.x - d.ox - o.left}px,${d.y - d.oy - o.top}px) rotate(-1.5deg) scale(1.03)`;
+		d.ghost.style.transform = `translate(${d.x - d.ox - o.left}px,${d.y - d.oy - o.top}px) scale(1.03)`;
 	}
 	private moveTo(x: number, y: number): void {
 		const d = this.drag as Drag;
 		d.x = x;
 		d.y = y;
 		this.placeGhost();
-		this.retarget();
+		// with a seam, the landing place is worked out once per frame (in autoScroll's loop), not per event
+		if (d.seam) d.dirty = true;
+		else this.retarget();
 	}
 	private retarget(): void {
 		const d = this.drag;
+		if (d?.seam) return this.reseam();
 		if (!d || performance.now() < d.cool) return;
 		const t = this.hit(d.x, d.y);
 		const key = JSON.stringify(t);
@@ -1121,10 +1172,94 @@ export class Weave {
 		this.state = this.applyMove(d.base, d.id, t);
 		this.render(true);
 	}
+	// ---------- seam carry ----------
+	// Nothing on the board moves while a note is in the air. The place it came from stays open as a hollow, and
+	// a line of light glides to wherever it would land; the notes rearrange once, when it is let go.
+
+	private reseam(): void {
+		const d = this.drag as Drag;
+		d.dirty = false;
+		const t = this.hit(d.x, d.y);
+		const key = JSON.stringify(t);
+		if (key !== d.key) {
+			d.key = key;
+			d.t = t;
+			d.moved = true;
+			d.home = JSON.stringify(this.applyMove(d.base, d.id, t)) === d.baseKey;
+			this.root.classList.toggle(K("is-home"), d.home);
+			this.root.querySelectorAll(Q(".loose.is-target")).forEach((x) => x.classList.remove(K("is-target")));
+		}
+		this.placeSeam();
+	}
+	/** Where the line of light goes for a landing place: across a seam of the thread or a side lane, upright
+	 * between two loose notes, or as a soft outline around an empty place. Null when the place is not on the page. */
+	private seamBox(t: Target): { x: number; y: number; w: number; h: number; kind: "h" | "v" | "box" } | null {
+		const d = this.drag as Drag;
+		const FREE = Q(".card:not(.is-carried)");
+		const box = (e: Element | null | undefined) => {
+			if (!e) return null;
+			const r = e.getBoundingClientRect();
+			return { x: r.left, y: r.top, w: r.width, h: r.height, kind: "box" as const };
+		};
+		if (t.type === "basket" || t.type === "loose") {
+			const zone = t.type === "basket"
+				? (this.shelf.isConnected ? this.shelf : this.board).querySelector(Q(".basket"))
+				: this.board.querySelector(`${Q(".scene")}[data-si="${t.scene}"] ${Q(".loose")}`);
+			const tr = zone?.querySelector(Q(".tray"));
+			if (!tr) return box(zone?.querySelector(Q(".basket-head, .loose-head")) ?? zone);
+			const cards = Array.from(tr.querySelectorAll(FREE)).map((c) => c.getBoundingClientRect());
+			if (!cards.length) return box(tr);
+			const gap = 8, tb = tr.getBoundingClientRect();
+			const i = Math.min(t.index, cards.length);
+			let c = cards[Math.min(i, cards.length - 1)], after = i >= cards.length;
+			// the first note of a line: when the pointer is still on the line above, the place is at that line's end
+			if (!after && i > 0 && cards[i - 1].top < c.top - 4 && d.y < c.top) { c = cards[i - 1]; after = true; }
+			const x = Math.max(tb.left + 1, Math.min(tb.right - 4, after ? c.right + gap / 2 - 1.5 : c.left - gap / 2 - 1.5));
+			return { x, y: c.top + 3, w: 3, h: c.height - 6, kind: "v" };
+		}
+		const scene = this.board.querySelector(`${Q(".scene")}[data-si="${t.scene}"]`);
+		const rowsEl = scene?.querySelector(Q(".rows"));
+		if (!rowsEl) return box(scene?.querySelector(Q(".zone-head")));
+		const rows = Array.from(rowsEl.querySelectorAll<HTMLElement>(Q(".row:not(.is-drag)")));
+		if (!rows.length) return box(rowsEl);
+		if (t.type === "side" && rows[t.beat]) {
+			const cell = rows[t.beat].querySelector(`[data-lane="${CSS.escape(t.lane)}"]`);
+			if (!cell) return null;
+			const cards = Array.from(cell.querySelectorAll(FREE)).map((c) => c.getBoundingClientRect());
+			if (!cards.length) return box(cell);
+			const r = cell.getBoundingClientRect();
+			return { x: r.left, y: (t.index < cards.length ? cards[t.index].top : cards[cards.length - 1].bottom) - 1.5, w: r.width, h: 3, kind: "h" };
+		}
+		const i = t.type === "chain" ? Math.min(t.index, rows.length) : rows.length;
+		const m = (rows[Math.min(i, rows.length - 1)].querySelector(Q(".cell.mid")) as HTMLElement).getBoundingClientRect();
+		return { x: m.left, y: (i < rows.length ? m.top : m.bottom) - 1.5, w: m.width, h: 3, kind: "h" };
+	}
+	private placeSeam(): void {
+		const d = this.drag as Drag, s = d.seam as HTMLElement;
+		let b = d.t && !d.home ? this.seamBox(d.t) : null;
+		if (b && d.t?.type !== "basket") {
+			// not over the edge of what can be seen
+			const v = this.scroller.getBoundingClientRect();
+			if (b.y + b.h < v.top + 2 || b.y > v.bottom - 2) b = null;
+		}
+		if (d.t?.type === "loose" && !d.home) this.board.querySelector(`${Q(".scene")}[data-si="${d.t.scene}"] ${Q(".loose")}`)?.classList.add(K("is-target"));
+		if (!b) return void s.classList.remove(K("on"));
+		const o = this.root.getBoundingClientRect();
+		const was = s.classList.contains(K("on")) && s.dataset.kind === b.kind;
+		// it glides from one place to the next, but appears where it is needed rather than flying in
+		s.style.transition = was && !this.reduced ? "" : "none";
+		s.dataset.kind = b.kind;
+		s.style.width = b.w + "px";
+		s.style.height = b.h + "px";
+		s.style.transform = `translate(${b.x - o.left}px,${b.y - o.top}px)`;
+		s.classList.add(K("on"));
+	}
+
 	private autoScroll(): void {
 		const d = this.drag ?? this.sdrag;
 		if (!d) return;
 		this.raf = requestAnimationFrame(() => this.autoScroll());
+		if (this.drag?.seam && this.drag.dirty) this.reseam();
 		// a note picked up near the edge shouldn't start the page moving until it has travelled a bit
 		if (!d.armed) return void (d.armed = Math.hypot(d.x - d.sx, d.y - d.sy) > 28);
 		const r = this.scroller.getBoundingClientRect(), edge = 56;
@@ -1134,8 +1269,10 @@ export class Weave {
 			if (d.y >= sr.top && d.y <= sr.bottom) return;
 		}
 		let v = 0;
-		if (d.y < r.top + edge) v = -Math.min(1, (r.top + edge - d.y) / edge) * 14;
-		else if (d.y > r.bottom - edge) v = Math.min(1, (d.y - (r.bottom - edge)) / edge) * 14;
+		// gentle at the rim of the edge zone, quick only deep inside it
+		const ramp = (k: number) => Math.min(1, k) ** 2 * 18 + 1;
+		if (d.y < r.top + edge) v = -ramp((r.top + edge - d.y) / edge);
+		else if (d.y > r.bottom - edge) v = ramp((d.y - (r.bottom - edge)) / edge);
 		if (v) {
 			this.scroller.scrollTop += v;
 			if (this.drag) this.retarget();
@@ -1146,6 +1283,12 @@ export class Weave {
 		const d = this.drag;
 		if (!d) return;
 		cancelAnimationFrame(this.raf);
+		const seam = !!d.seam;
+		if (seam) {
+			d.seam?.remove();
+			this.root.classList.remove(K("is-seam"), K("is-home"));
+			if (!cancel && d.t && !d.home) this.state = this.applyMove(d.base, d.id, d.t);
+		}
 		const did = !cancel && d.moved && JSON.stringify(this.state) !== JSON.stringify(d.base);
 		if (cancel) this.state = d.base;
 		else if (did) {
@@ -1154,12 +1297,25 @@ export class Weave {
 		}
 		this.drag = null;
 		this.root.classList.remove(K("is-dragging"));
-		this.render(cancel);
-		if (did) this.host.save(this.state);
 		const sel = Q(".card") + `[data-id="${d.id}"]`;
-		const dest = this.board.querySelector<HTMLElement>(sel) ?? this.shelf.querySelector<HTMLElement>(sel);
+		const find = () => this.board.querySelector<HTMLElement>(sel) ?? this.shelf.querySelector<HTMLElement>(sel);
+		let dest: HTMLElement | null, r: DOMRect | null = null;
+		if (seam && !this.reduced) {
+			// the one rearrangement of the whole carry: the notes part for the one coming in, and the place it left closes
+			const before = this.rects();
+			before.delete(d.id);
+			this.render(false);
+			dest = find();
+			r = dest?.getBoundingClientRect() ?? null; // its true place, read before the slides are set
+			this.flip(before, 240);
+		} else {
+			this.render(cancel);
+			dest = find();
+		}
+		if (did) this.host.save(this.state);
 		if (!dest || this.reduced) return void d.ghost.remove();
-		const r = dest.getBoundingClientRect(), o = this.root.getBoundingClientRect();
+		r ??= dest.getBoundingClientRect();
+		const o = this.root.getBoundingClientRect();
 		dest.style.visibility = "hidden";
 		d.ghost.style.transition = "transform 170ms cubic-bezier(.2,.9,.25,1), width 170ms";
 		d.ghost.style.width = r.width + "px";
@@ -1176,10 +1332,22 @@ export class Weave {
 		this.press.card.classList.remove(K("is-pressing"));
 		this.press = null;
 	}
+	/** Open or close a note where it stands: only its own class changes, and the notes around it slide to
+	 * their new places. (Building the whole board again for this is what could make the view jump.) */
 	private toggleOpen(id: string): void {
-		if (this.openSet.has(id)) this.openSet.delete(id);
-		else this.openSet.add(id);
-		this.render(true);
+		const open = !this.openSet.has(id);
+		if (open) this.openSet.add(id);
+		else this.openSet.delete(id);
+		const c = this.cardEl(id);
+		if (!c) return this.render(true);
+		const before = this.reduced ? null : this.rects();
+		c.classList.toggle(K("is-open"), open);
+		if (!open && this.scroller.contains(c)) {
+			// closed from somewhere down a long note: bring its top back into view rather than leave the reader lost
+			const top = c.getBoundingClientRect().top - this.scroller.getBoundingClientRect().top;
+			if (top < 8) this.scroller.scrollTop += top - 12;
+		}
+		if (before) this.flip(before);
 	}
 	private pressable(e: Event): HTMLElement | null {
 		const t = e.target as HTMLElement;
