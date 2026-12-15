@@ -2279,11 +2279,13 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-seam::before { content: ""; position: absolute; left: 3%; right: 3%; top: 50%; height: 26px; margin-top: -13px; background: radial-gradient(closest-side, color-mix(in oklab, var(--yg-g2) 95%, transparent), color-mix(in oklab, var(--yg-g1) 38%, transparent) 50%, transparent); animation: yg-seam 1500ms ease-in-out infinite alternate; }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="v"]::after { left: 50%; right: auto; top: 0; bottom: 0; width: 1.5px; height: auto; margin: 0 0 0 -.75px; background: linear-gradient(transparent, var(--sm-core) 7%, var(--sm-core) 93%, transparent); }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="v"]::before { left: 50%; right: auto; top: 3%; bottom: 3%; width: 26px; height: auto; margin: 0 0 0 -13px; animation-name: yg-seam-v; }
-/* At the first or last place of a thread or lane there is no second note: the line keeps inside the note's edge, stops short of its round corners, and glows inward only. */
-.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="start"] { clip-path: inset(0 0 -40px 0); }
-.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="end"] { clip-path: inset(-40px 0 0 0); }
-.yw-root.yw-root[data-skin="resonance"] .yw-seam:is([data-edge="start"], [data-edge="end"])::after { left: 14px; right: 14px; }
-.yw-root.yw-root[data-skin="resonance"] .yw-seam:is([data-edge="start"], [data-edge="end"])::before { left: calc(3% + 14px); right: calc(3% + 14px); }
+/* At the first or last place of a thread or lane there is no second note: the line runs along the note's own edge, round its corners, and glows inward only. */
+.yw-root.yw-root[data-skin="resonance"] .yw-seam:is([data-edge="start"], [data-edge="end"])::after { left: 0; right: 0; height: 18px; margin: 0; background: none; border: 0 solid var(--sm-core); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="start"]::after { top: 0; border-top-width: 1.5px; border-radius: var(--ea) var(--eb) 0 0; }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="end"]::after { top: auto; bottom: 0; border-bottom-width: 1.5px; border-radius: 0 0 var(--eb) var(--ea); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam:is([data-edge="start"], [data-edge="end"])::before { left: 0; right: 0; height: 16px; margin: 0; }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="start"]::before { top: 0; border-radius: var(--ea) var(--eb) 0 0; transform-origin: 50% 0; background: radial-gradient(ellipse 47% 13px at 50% 0, color-mix(in oklab, var(--yg-g2) 95%, transparent), color-mix(in oklab, var(--yg-g1) 38%, transparent) 50%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="end"]::before { top: auto; bottom: 0; border-radius: 0 0 var(--eb) var(--ea); transform-origin: 50% 100%; background: radial-gradient(ellipse 47% 13px at 50% 100%, color-mix(in oklab, var(--yg-g2) 95%, transparent), color-mix(in oklab, var(--yg-g1) 38%, transparent) 50%, transparent); }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"] { border-radius: var(--radius); background: color-mix(in oklab, var(--yg-g2) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sm-core) 55%, transparent), inset 0 0 14px -2px color-mix(in oklab, var(--yg-g2) 45%, transparent); }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"]::before, .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"]::after { display: none; }
 @keyframes yg-seam { from { opacity: .55; transform: scaleY(.7); } to { opacity: 1; transform: scaleY(1.2); } }
