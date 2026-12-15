@@ -2147,6 +2147,8 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
    beneath them go below instead: the channel, then the bridges and the landing wave. Each loom keeps those
    negative levels to itself, so they stay above the scene's own surface. */
 .yw-root.yw-root[data-skin="resonance"] .yw-loom { isolation: isolate; }
+/* The loom reaches past its own bottom so note shadows are not cut off; that reach must not cover the Loose header below it (clicks and the pointer cursor went to the loom). */
+.yw-root.yw-root[data-skin="resonance"] .yw-loose { position: relative; z-index: 1; }
 .yw-root.yw-root[data-skin="resonance"] .yw-card:not(.yw-ghost) { z-index: auto; }
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-mid::before { z-index: -2; }
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-bridge::after { z-index: -1; }
