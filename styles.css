@@ -1107,6 +1107,9 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root .yw-wrap { flex: 1; min-height: 0; display: flex; }
 .yw-root .yw-scroller { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding-block: 12px 96px; background: var(--ground-image); padding-left: 12px; padding-right: 12px; }
 .yw-root .yw-board { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+/* Weave width setting: Narrow is the 900px above; a phone is narrower than any of them anyway. */
+.yw-root[data-width="medium"] .yw-board { max-width: 1240px; }
+.yw-root[data-width="wide"] .yw-board { max-width: none; }
 .yw-root .yw-hint { color: var(--on-bg); font-size: 12.5px; line-height: 1.45; max-width: 65ch; margin: 0; }
 .yw-root .yw-basket, .yw-root .yw-scene { background: var(--sunk); border-radius: var(--radius-zone); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .yw-root .yw-zone-head { display: flex; align-items: center; gap: 6px; min-height: 30px; }

@@ -14,6 +14,9 @@ export interface WeaveUi {
 	trayRows: "full" | "one";
 	/** Number the beats along the thread (1, 2, 3...). Off hides the numbers. */
 	showNumbers: boolean;
+	/** How wide the scenes may grow on a wide window: about 900px ("narrow", the original), 1240px, or the
+	 * whole view. A phone-sized view is narrower than all of these, so it always uses the whole screen. */
+	width?: "narrow" | "medium" | "wide";
 	/** Defaults for new weaves: comma-separated lane names. */
 	defLeft: string;
 	defThread: string;
@@ -355,6 +358,8 @@ export class Weave {
 		this.root.dataset.skin = liveSkin(ui.skin);
 		if (ui.showNumbers === false) this.root.dataset.nums = "off";
 		else delete this.root.dataset.nums;
+		if (ui.width === "medium" || ui.width === "wide") this.root.dataset.width = ui.width;
+		else delete this.root.dataset.width;
 		if (ui.trayRows === "one") this.root.dataset.rows = "one";
 		else delete this.root.dataset.rows;
 		if (ui.form === "snap" && ui.skin === "resonance") this.root.dataset.form = ui.form;
@@ -536,6 +541,19 @@ export class Weave {
 			this.restyle();
 		});
 
+		el("h3", "", o, "Width");
+		const wid = el("div", "seg", el("div", "opt-row", o));
+		for (const v of ["narrow", "medium", "wide"] as const) {
+			const b = el("button", "", wid, v[0].toUpperCase() + v.slice(1));
+			b.dataset.width = v;
+			b.addEventListener("click", () => {
+				ui.width = v;
+				this.host.saveUi();
+				this.restyle();
+			});
+		}
+		el("p", "", o, "How wide the scenes may grow on a wide window. On a phone the weave always fills the screen.");
+
 		const hs = (this.hiddenOpt = el("div", "hidden-opt", o));
 		hs.hidden = true;
 		el("h3", "", hs, "Hidden notes");
@@ -631,6 +649,7 @@ export class Weave {
 		press("[data-skin]:not(." + K("root") + ")", (b) => b.dataset.skin === liveSkin(ui.skin));
 		press("[data-loose-pos]", (b) => b.dataset.loosePos === ui.loosePos);
 		press("[data-basket-pin]", (b) => b.dataset.basketPin === (ui.basketPin || "off"));
+		press("[data-width]:not(." + K("root") + ")", (b) => b.dataset.width === (ui.width || "narrow"));
 		press("[data-tray-rows]", (b) => b.dataset.trayRows === (ui.trayRows || "full"));
 		const chk = this.root.querySelector<HTMLInputElement>('[data-role="loose-min"]');
 		if (chk) chk.checked = ui.looseDefaultMin;
