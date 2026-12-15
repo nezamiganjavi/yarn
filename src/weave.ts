@@ -14,6 +14,8 @@ export interface WeaveUi {
 	trayRows: "full" | "one";
 	/** Number the beats along the thread (1, 2, 3...). Off hides the numbers. */
 	showNumbers: boolean;
+	/** Keep the thread in the middle of a scene even when it has more lanes on one side than the other. */
+	centerThread?: boolean;
 	/** Defaults for new weaves: comma-separated lane names. */
 	defLeft: string;
 	defThread: string;
@@ -341,6 +343,8 @@ export class Weave {
 		this.root.dataset.skin = liveSkin(ui.skin);
 		if (ui.showNumbers === false) this.root.dataset.nums = "off";
 		else delete this.root.dataset.nums;
+		if (ui.centerThread) this.root.dataset.center = "on";
+		else delete this.root.dataset.center;
 		if (ui.trayRows === "one") this.root.dataset.rows = "one";
 		else delete this.root.dataset.rows;
 		if (ui.form === "snap" && ui.skin === "resonance") this.root.dataset.form = ui.form;
@@ -521,6 +525,16 @@ export class Weave {
 			this.host.saveUi();
 			this.restyle();
 		});
+		const cenLab = el("label", "", el("div", "opt-row", o));
+		const cenChk = el("input", "", cenLab);
+		cenChk.type = "checkbox";
+		cenChk.dataset.role = "center";
+		cenLab.append(" Keep the thread centred");
+		cenChk.addEventListener("change", () => {
+			ui.centerThread = cenChk.checked;
+			this.host.saveUi();
+			this.restyle();
+		});
 
 		el("h3", "", o, "Lanes in this weave");
 		this.laneList = el("div", "lane-list", o);
@@ -615,6 +629,8 @@ export class Weave {
 		if (chk) chk.checked = ui.looseDefaultMin;
 		const nums = this.root.querySelector<HTMLInputElement>('[data-role="nums"]');
 		if (nums) nums.checked = ui.showNumbers !== false;
+		const cen = this.root.querySelector<HTMLInputElement>('[data-role="center"]');
+		if (cen) cen.checked = !!ui.centerThread;
 	}
 
 	private renderLanes(): void {
@@ -835,7 +851,12 @@ export class Weave {
 		const cols = [...lanes.filter((l) => l.side === "L"), { id: "thread", name: state.thread, side: "M" }, ...lanes.filter((l) => l.side === "R")];
 		const mid = cols.findIndex((c) => c.side === "M");
 		board.className = K("board " + ui.density);
-		board.style.setProperty("--cols", cols.map((c) => (c.side === "M" ? "minmax(118px, 1.4fr)" : "minmax(84px, 1fr)")).join(" "));
+		const tracks = cols.map((c) => (c.side === "M" ? "minmax(118px, 1.4fr)" : "minmax(84px, 1fr)"));
+		board.style.setProperty("--cols", tracks.join(" "));
+		// the same lanes with empty ones added on the lighter side, for "Keep the thread centred"
+		const lean = cols.length - 1 - 2 * mid, spare = Array(Math.abs(lean)).fill("minmax(84px, 1fr)");
+		board.style.setProperty("--cols-c", (lean > 0 ? [...spare, ...tracks] : [...tracks, ...spare]).join(" "));
+		board.style.setProperty("--col0", String(lean > 0 ? lean + 1 : 1));
 		this.trayScroll.clear();
 		this.trayBack = [];
 		for (const t of this.root.querySelectorAll<HTMLElement>(Q(".tray")))

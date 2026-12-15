@@ -1595,6 +1595,10 @@ class YarnSettingTab extends PluginSettingTab {
 			.setName("Number the notes on the thread")
 			.setDesc("Shows 1, 2, 3… beside each note in the middle lane. Turn off to hide the numbers in every weave.")
 			.addToggle((t) => t.setValue(w.showNumbers).onChange(async (v) => ((w.showNumbers = v), await saveWeave())));
+		new Setting(containerEl)
+			.setName("Keep the thread centred")
+			.setDesc("A scene with lanes on one side only leaves the same room on the other side, so the thread stays in the middle. Not on a phone-width weave, where the room is needed.")
+			.addToggle((t) => t.setValue(!!w.centerThread).onChange(async (v) => ((w.centerThread = v), await saveWeave())));
 
 		containerEl.createEl("p", {
 			cls: "setting-item-description",
