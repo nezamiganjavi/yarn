@@ -121,6 +121,7 @@ const res = params.get("res");
 if (res) {
 	root.classList.add("yg-scope", "yg");
 	root.dataset.yp = res;
+	root.dataset.ys = params.get("ys") ?? "colour";
 	(window as any).unfeel = attachFeel(root, { restAfter: () => Number(params.get("rest") ?? 0) });
 }
 (window as any).remount = () => {

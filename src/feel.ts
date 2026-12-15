@@ -541,7 +541,7 @@ export function attachFeel(root: HTMLElement, opts: FeelOptions): () => void {
 	};
 	bake();
 	const bakeMo = new MutationObserver(bake);
-	bakeMo.observe(root, { attributes: true, subtree: true, attributeFilter: ["data-yp", "data-mode", "data-skin"] });
+	bakeMo.observe(root, { attributes: true, subtree: true, attributeFilter: ["data-yp", "data-ys", "data-mode", "data-skin"] });
 	window.addEventListener("resize", bake, sig);
 
 	return () => {
@@ -570,6 +570,7 @@ export function openFrom(from: HTMLElement, kind: "card" | "new"): void {
 	const veil = document.createElement("div");
 	veil.className = "yg-scope yg-veil";
 	if (scope.dataset.yp) veil.dataset.yp = scope.dataset.yp;
+	if (scope.dataset.ys) veil.dataset.ys = scope.dataset.ys;
 	veil.style.cssText = `left:${p.left}px;top:${p.top}px;width:${p.width}px;height:${p.height}px`;
 	document.body.appendChild(veil);
 	const FLOW = "cubic-bezier(.22,.82,.2,1)";

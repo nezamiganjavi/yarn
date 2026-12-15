@@ -1294,6 +1294,8 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	--yg-snap: cubic-bezier(.2, 1.3, .32, 1);
 	--yg-flow: cubic-bezier(.22, .82, .2, 1);
 
+	/* The shade of pressed-in shapes is drawn in violet below; each palette turns it to its own hue (--yg-turn, degrees), and the "Grey" shadows setting drains it (--yg-sc). */
+	--yg-turn: 0; --yg-sc: 1;
 	/* One surface. Things are the surface raised (white, lit, glowing beneath) or pressed in (shaded). */
 	--yg-ink: #1a1724;
 	--yg-ink-2: rgba(26, 23, 36, .76);
@@ -1301,13 +1303,13 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	--yg-surface: #fff;
 	--yg-solid: #fff;
 	--yg-hi: #fff;                                   /* light catching the raised edge */
-	--yg-edge: rgba(120, 96, 170, .07);
-	--yg-contact: rgba(110, 84, 160, .13);
-	--yg-well-a: rgba(130, 104, 180, .2);            /* shade inside a pressed-in shape */
+	--yg-edge: oklch(from rgba(120, 96, 170, .07) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));
+	--yg-contact: oklch(from rgba(110, 84, 160, .13) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));
+	--yg-well-a: oklch(from rgba(130, 104, 180, .2) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));            /* shade inside a pressed-in shape */
 	--yg-well-b: #fff;
-	--yg-lip: rgba(104, 78, 158, .2);                  /* the crisp line where a pressed-in shape meets the surface */
-	--yg-hair: rgba(110, 90, 160, .12);
-	--yg-sunk: rgba(120, 96, 170, .08);
+	--yg-lip: oklch(from rgba(104, 78, 158, .2) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));                  /* the crisp line where a pressed-in shape meets the surface */
+	--yg-hair: oklch(from rgba(110, 90, 160, .12) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));
+	--yg-sunk: oklch(from rgba(120, 96, 170, .08) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));
 	--yg-glow-a: 46%;                                /* strength of the glow at rest */
 	--yg-glow-k: 30%;                                /* extra strength when raised */
 	--yg-float: 0 0 0 1px var(--yg-edge), -14px 22px 60px -18px color-mix(in oklab, var(--yg-g1) 60%, transparent), 14px 26px 64px -18px color-mix(in oklab, var(--yg-g2) 60%, transparent);
@@ -1329,6 +1331,11 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	--yg-glow-a: 30%;
 	--yg-glow-k: 36%;
 }
+
+.yg-scope[data-yp="tide"] { --yg-turn: -70; }
+.yg-scope[data-yp="ember"] { --yg-turn: 90; }
+.yg-scope[data-yp="meadow"] { --yg-turn: -150; }
+.yg-scope[data-ys="grey"] { --yg-sc: 0; }
 
 /* Palettes: the colour of the surface's own light. Notes keep their hue as the colour of their glow. */
 .yg-scope[data-yp="aura"], .yg-scope {

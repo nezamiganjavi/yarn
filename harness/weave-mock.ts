@@ -159,7 +159,7 @@ if (big > 0) {
 if (ui.skin === "resonance") {
 	const app = document.getElementById("app") as HTMLElement;
 	const yw = app.querySelector<HTMLElement>(".yw-root");
-	if (yw) { yw.classList.add("yg-scope"); yw.dataset.yp = params.get("yp") ?? "aura"; }
+	if (yw) { yw.classList.add("yg-scope"); yw.dataset.yp = params.get("yp") ?? "aura"; yw.dataset.ys = params.get("ys") ?? "colour"; }
 	attachFeel(app, { restAfter: () => 0 });
 }
 // Ctrl/Cmd+F finds a note, as the weave view's own shortcut does in Obsidian
