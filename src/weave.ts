@@ -1,7 +1,7 @@
 // The weave board: scenes, each with a thread of beats, side lanes and a loose strip.
 // Plain DOM only (like Board), so it mounts both inside Obsidian and in the browser harness.
 
-import { WBeat, WItem, WScene, WeaveModel, newLane, newScene } from "./weavemodel";
+import { WBeat, WItem, WScene, WeaveModel, allItems, newLane, newScene, removeItem } from "./weavemodel";
 
 export interface WeaveUi {
 	skin: string;
@@ -35,6 +35,14 @@ export interface WeaveHost {
 	openSource?(): void;
 	/** Called after every change the user makes. */
 	save(model: WeaveModel): void;
+	/** Optional (desktop): show a right-click menu for a note at the pointer. Without it, right-click does nothing. */
+	menu?(e: MouseEvent, items: WeaveMenuItem[]): void;
+	/**
+	 * Optional: snip a note out of the weave. Remove its [[links]] from the weave's note and save the
+	 * weave as `model` (already without it), in one write. Resolves to a function that puts the links
+	 * back and saves the weave as the model it is given (for Undo), or null if nothing could be done.
+	 */
+	snip?(link: string, model: WeaveModel): Promise<((model: WeaveModel) => Promise<void>) | null>;
 	ui: WeaveUi;
 	/** Remembered per weave: which scenes are folded and which loose strips are minimized. */
 	flags: Record<string, boolean>;
@@ -43,6 +51,16 @@ export interface WeaveHost {
 	/** Optional: hide/show the surrounding app UI (Obsidian's header and bottom bar), shared with the board. */
 	chromeHidden?: boolean;
 	setChromeHidden?(hidden: boolean): void;
+}
+
+/** One entry of a note's right-click menu. */
+export interface WeaveMenuItem {
+	title: string;
+	/** Lucide icon name, as Obsidian's menus take it. */
+	icon?: string;
+	/** Drawn as a destructive action. */
+	warning?: boolean;
+	run(): void;
 }
 
 export const WEAVE_SKINS: Array<{ id: string; name: string; sw: string[] }> = [
@@ -235,6 +253,8 @@ export class Weave {
 	private spress: { id: string; x: number; y: number; grip: HTMLElement } | null = null;
 	private openSet = new Set<string>();
 	private undo: WeaveModel[] = [];
+	/** Undo steps that also changed the note's text (a snip): how to put that text back. */
+	private restores = new WeakMap<WeaveModel, (model: WeaveModel) => Promise<void>>();
 	private texts = new Map<string, string>();
 	private loading = new Set<string>();
 	private ac = new AbortController();
@@ -386,7 +406,12 @@ export class Weave {
 			const now = new Map(this.state.scenes.map((sc) => [sc.id, !!sc.collapsed]));
 			for (const sc of prev.scenes) if (now.has(sc.id)) sc.collapsed = now.get(sc.id) || undefined;
 			this.state = prev;
-			this.changed();
+			const restore = this.restores.get(prev);
+			if (!restore) return this.changed();
+			// a snip: the host puts the links back and saves this arrangement in the same write
+			this.restores.delete(prev);
+			this.redraw();
+			void restore(prev).catch(() => this.toast("Couldn't put the link back in the note"));
 		});
 		this.eyeBtn = el("button", "btn eye", tools);
 		this.eyeBtn.addEventListener("click", () => {
@@ -419,7 +444,7 @@ export class Weave {
 		for (const b of [this.board, this.shelf]) {
 			b.addEventListener("pointerdown", (e) => this.onPointerDown(e), sig);
 			b.addEventListener("touchstart", (e) => this.onTouchStart(e), { passive: true, signal: this.ac.signal });
-			b.addEventListener("contextmenu", (e) => { if ((e.target as HTMLElement).closest(Q(".card"))) e.preventDefault(); }, sig);
+			b.addEventListener("contextmenu", (e) => this.onContextMenu(e), sig);
 			b.addEventListener("click", (e) => this.onClick(e), sig);
 		}
 		const b = this.board;
@@ -628,10 +653,54 @@ export class Weave {
 		this.changed();
 	}
 	private changed(): void {
+		this.redraw();
+		this.host.save(this.state);
+	}
+	private redraw(): void {
 		this.render(true);
 		this.renderLanes();
 		this.syncEye();
-		this.host.save(this.state);
+	}
+
+	// ---------- right-click menu ----------
+
+	private onContextMenu(e: MouseEvent): void {
+		const card = (e.target as HTMLElement).closest<HTMLElement>(Q(".card"));
+		if (!card) return;
+		e.preventDefault(); // no browser or long-press menu on a note
+		if (!this.host.menu || this.drag || this.sdrag || (e.target as HTMLElement).closest("input")) return;
+		const id = card.dataset.id || "";
+		const it = allItems(this.state).find((x) => x.id === id);
+		if (!it) return;
+		this.clearPress();
+		const items: WeaveMenuItem[] = [];
+		if (this.host.snip) items.push({ title: "Snip", icon: "scissors", warning: true, run: () => void this.snip(it) });
+		if (items.length) this.host.menu(e, items);
+	}
+
+	/** Take a note out of the weave and its link out of the weave's note (the note itself stays). Undo puts both back. */
+	private async snip(it: WItem): Promise<void> {
+		if (!this.host.snip || this.busy) return;
+		const base = clone(this.state);
+		const next = clone(this.state);
+		if (!removeItem(next, it.id)) return;
+		this.state = next;
+		this.openSet.delete(it.id);
+		this.redraw();
+		const restore = await this.host.snip(it.link, next).catch(() => null);
+		if (!restore) {
+			if (this.state === next) {
+				this.state = base;
+				this.redraw();
+			}
+			return this.toast("Couldn't snip that note");
+		}
+		this.undo.push(base);
+		if (this.undo.length > 50) this.undo.shift();
+		this.restores.set(base, restore);
+		this.undoBtn.disabled = false;
+		const name = this.host.info(it.link).title || it.link.split("/").pop() || it.link;
+		this.toast(`Snipped “${name}”. The note itself is kept`);
 	}
 
 	// ---------- render ----------

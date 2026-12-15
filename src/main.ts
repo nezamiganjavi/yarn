@@ -29,7 +29,7 @@ import { FAB_PRESETS } from "./palette";
 import { buildPreview, isPlaceholderTitle } from "./preview";
 import { WEAVE_SKINS, Weave, WeaveHost, WeaveUi } from "./weave";
 import { attachFeel, openFrom } from "./feel";
-import { WeaveModel, allItems, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave } from "./weavemodel";
+import { WeaveModel, allItems, cutLinks, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, uncutLinks } from "./weavemodel";
 
 export const VIEW_TYPE = "yarn-view";
 export const WEAVE_VIEW = "yarn-weave";
@@ -531,13 +531,17 @@ export default class YarnPlugin extends Plugin {
 		return null;
 	}
 
+	/** Two links in a weave's note are the same note if they resolve to the same file. */
+	weaveKey(file: TFile): (link: string) => string {
+		return (link) => this.linkDest(link, file.path)?.path ?? "?" + link.toLowerCase();
+	}
+
 	/** Read a note's weave and bring it in step with the note's links. `body` is the block as it stands (null if none). */
 	readWeave(file: TFile, text: string): { model: WeaveModel; dirty: boolean; body: string | null } {
 		const w = this.settings.weave;
 		const defaults = { left: w.defLeft, thread: w.defThread, right: w.defRight };
 		const dest = (link: string) => this.linkDest(link, file.path);
-		// Two links are the same note if they resolve to the same file.
-		const keyOf = (link: string) => dest(link)?.path ?? "?" + link.toLowerCase();
+		const keyOf = this.weaveKey(file);
 		// only notes can be woven: links to images, PDFs and the like are left out
 		const links = extractLinks(text).filter((l) => {
 			const d = dest(l.link);
@@ -1125,6 +1129,20 @@ class WeaveView extends ItemView {
 			},
 			openSource: () => void this.app.workspace.getLeaf(Platform.isMobile ? false : "tab").openFile(file, { active: true }),
 			save: (m) => this.queueSave(m),
+			// right-click menu on a note: desktop only (on a phone a long press lifts the note)
+			menu: Platform.isMobile
+				? undefined
+				: (e, items) => {
+						const menu = new Menu();
+						for (const it of items)
+							menu.addItem((mi) => {
+								mi.setTitle(it.title).onClick(() => it.run());
+								if (it.icon) mi.setIcon(it.icon);
+								if (it.warning) mi.setWarning(true);
+							});
+						menu.showAtMouseEvent(e);
+					},
+			snip: (link, m) => this.snip(link, m),
 			ui: p.settings.weave,
 			flags: (p.settings.weaveFlags[file.path] = p.settings.weaveFlags[file.path] ?? {}),
 			saveUi: () => {
@@ -1161,6 +1179,37 @@ class WeaveView extends ItemView {
 		if (body === this.lastBody) return;
 		this.lastBody = body;
 		await this.app.vault.process(file, (text) => replaceBlock(text, body));
+	}
+
+	/**
+	 * Snip a note: remove its links from this note and write the weave without it, in one go.
+	 * Returns how to undo that: links back, weave saved as given.
+	 */
+	private async snip(link: string, model: WeaveModel): Promise<((m: WeaveModel) => Promise<void>) | null> {
+		const file = this.file;
+		if (!file) return null;
+		// this write carries the whole arrangement, so a save still waiting would only repeat it
+		window.clearTimeout(this.saveTimer);
+		this.pendingModel = null;
+		const keyOf = this.plugin.weaveKey(file);
+		const key = keyOf(link);
+		const body = serializeWeave(model);
+		let before = "", after = "";
+		await this.app.vault.process(file, (text) => {
+			const cut = cutLinks(text, (l) => keyOf(l) === key);
+			before = text;
+			after = replaceBlock(cut.text, body);
+			return after;
+		});
+		this.lastBody = body;
+		return async (m) => {
+			if (this.file !== file) return;
+			window.clearTimeout(this.saveTimer);
+			this.pendingModel = null;
+			const back = serializeWeave(m);
+			await this.app.vault.process(file, (now) => uncutLinks(now, before, after, [link], back));
+			this.lastBody = back;
+		};
 	}
 
 	/** The note was modified: by us (ignored), or by the user or a sync (links may have come or gone). */
