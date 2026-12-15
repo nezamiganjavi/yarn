@@ -679,10 +679,17 @@ export class Weave {
 		return c;
 	}
 
-	private tray(parent: HTMLElement, items: WItem[], emptyText: string): HTMLElement {
+	/** Where each scrolling tray (basket, a scene's loose strip) was scrolled to before a redraw, so
+	 * opening or closing a note in it doesn't send it back to the start. */
+	private trayScroll = new Map<string, [number, number]>();
+
+	private tray(parent: HTMLElement, items: WItem[], emptyText: string, key: string): HTMLElement {
 		const t = el("div", "tray", parent);
+		t.dataset.tray = key;
 		items.forEach((it) => t.appendChild(this.card(it)));
 		if (!items.length) el("span", "tray-empty", t, emptyText);
+		const at = this.trayScroll.get(key);
+		if (at) [t.scrollLeft, t.scrollTop] = at;
 		return t;
 	}
 
@@ -696,7 +703,7 @@ export class Weave {
 		h.setAttribute("aria-expanded", String(!min));
 		el("span", "chev", h, "▼");
 		el("span", "zone-label", h, "Loose · " + sc.loose.length);
-		if (!min) this.fadeEdges(this.tray(w, sc.loose, "Drop notes here."));
+		if (!min) this.fadeEdges(this.tray(w, sc.loose, "Drop notes here.", "loose:" + sc.id));
 	}
 
 	/** Notes cut off at an edge of a scrolling tray fade out there, while there is more to scroll that way. */
@@ -726,7 +733,7 @@ export class Weave {
 		el("span", "chev", bh, "▼");
 		el("span", "zone-label", bh, "Basket · not placed yet");
 		el("span", "count", bh, String(state.basket.length));
-		if (!min) this.fadeEdges(this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it."));
+		if (!min) this.fadeEdges(this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.", "basket"));
 	}
 
 	private render(animate: boolean): void {
@@ -739,6 +746,9 @@ export class Weave {
 		const mid = cols.findIndex((c) => c.side === "M");
 		board.className = K("board " + ui.density);
 		board.style.setProperty("--cols", cols.map((c) => (c.side === "M" ? "minmax(118px, 1.4fr)" : "minmax(84px, 1fr)")).join(" "));
+		this.trayScroll.clear();
+		for (const t of this.root.querySelectorAll<HTMLElement>(Q(".tray")))
+			if (t.dataset.tray && (t.scrollLeft || t.scrollTop)) this.trayScroll.set(t.dataset.tray, [t.scrollLeft, t.scrollTop]);
 		board.replaceChildren();
 
 		const total = state.basket.length + state.scenes.reduce((n, sc) => n + sc.loose.length + sc.beats.length, 0);
