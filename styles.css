@@ -2408,3 +2408,11 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 	.yw-root.yw-root[data-skin="resonance"][data-form="snap"] .yw-rows .yw-cell.yw-side .yw-grip::after { left: 4px; }
 }
 
+
+/* Hidden notes, drawn only while hidden notes are shown: faded behind a dashed edge, with an Unhide button
+   at full strength. A hidden thread note's whole row (its side notes too) is faded with it. */
+.yw-root .yw-card.yw-is-hidden > :not(.yw-unhide), .yw-root .yw-row.yw-is-hidden .yw-card > :not(.yw-unhide) { opacity: .4; }
+.yw-root .yw-card.yw-is-hidden, .yw-root .yw-row.yw-is-hidden .yw-card { outline: 1.5px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset: -4px; }
+.yw-root .yw-card .yw-unhide { display: inline-block; margin-top: 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--sunk); color: var(--fg); font-size: 11.5px; font-weight: 500; padding: 3px 10px; cursor: pointer; }
+.yw-root .yw-card .yw-open + .yw-unhide { margin-left: 6px; }
+.yw-root .yw-hidden-opt:not([hidden]) { display: contents; }

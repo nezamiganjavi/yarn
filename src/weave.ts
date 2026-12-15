@@ -140,6 +140,12 @@ interface SceneDrag {
 const K = (s: string) => s.split(/\s+/).filter(Boolean).map((n) => "yw-" + n).join(" ");
 const Q = (sel: string) => sel.replace(/\.(?=[a-zA-Z])/g, ".yw-");
 const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
+/** Where the k-th of the shown entries of `arr` sits (just before it), or the end when there are not that many. */
+function at<T>(arr: T[], k: number, shown: (x: T) => boolean): number {
+	let n = 0;
+	for (let i = 0; i < arr.length; i++) if (shown(arr[i]) && n++ === k) return i;
+	return arr.length;
+}
 
 const SIDES = "sides:hidden";
 /** Per weave: the basket is closed. (The older "basket:min" meant folded to one row, which is now a setting.) */
@@ -206,6 +212,8 @@ interface Place {
 	link: string;
 	title: string;
 	where: string;
+	/** Hidden, or a side note of a hidden thread note: not on the board unless hidden notes are shown. */
+	hidden: boolean;
 }
 
 /** Lucide's maximize-2 / minimize-2 (the board's fullscreen icons), drawn like the eye. */
@@ -270,6 +278,12 @@ export class Weave {
 	private sdrag: SceneDrag | null = null;
 	private spress: { id: string; x: number; y: number; grip: HTMLElement } | null = null;
 	private openSet = new Set<string>();
+	/** Hidden notes are drawn (faded, with an Unhide button) while this is on. Not saved: a weave always
+	 * opens with them out of the way. */
+	private showHidden = false;
+	/** The Options panel's "Hidden notes" part, shown only while the weave has some. */
+	private hiddenOpt!: HTMLElement;
+	private hiddenBtn!: HTMLButtonElement;
 	private undo: WeaveModel[] = [];
 	/** Undo steps that also changed the note's text (a snip): how to put that text back. */
 	private restores = new WeakMap<WeaveModel, (model: WeaveModel) => Promise<void>>();
@@ -522,6 +536,13 @@ export class Weave {
 			this.restyle();
 		});
 
+		const hs = (this.hiddenOpt = el("div", "hidden-opt", o));
+		hs.hidden = true;
+		el("h3", "", hs, "Hidden notes");
+		this.hiddenBtn = el("button", "btn small", el("div", "opt-row", hs));
+		this.hiddenBtn.addEventListener("click", () => this.toggleShowHidden());
+		el("p", "", hs, "A hidden note keeps its place and its link in the note; it just isn't drawn. Hide a note from its right-click menu. While hidden notes are shown, each has an Unhide button.");
+
 		el("h3", "", o, "Lanes in this weave");
 		this.laneList = el("div", "lane-list", o);
 		const add = el("div", "opt-row", o);
@@ -661,6 +682,16 @@ export class Weave {
 	private sideItems(s: WeaveModel, b: WBeat): WItem[] {
 		return s.lanes.flatMap((l) => b.sides[l.id] ?? []);
 	}
+	/** Whether a note is drawn on the board: a hidden one only while hidden notes are shown. */
+	private shown(it: WItem): boolean {
+		return this.showHidden || !it.hidden;
+	}
+	private hiddenCount(): number {
+		return allItems(this.state).filter((x) => x.hidden).length;
+	}
+	private nameOf(link: string): string {
+		return this.host.info(link).title || link.split("/").pop() || link;
+	}
 	private flag(kind: "min", sc: WScene): boolean {
 		const k = kind + ":" + sc.name;
 		return k in this.host.flags ? this.host.flags[k] : this.host.ui.looseDefaultMin;
@@ -694,8 +725,47 @@ export class Weave {
 		if (!it) return;
 		this.clearPress();
 		const items: WeaveMenuItem[] = [];
+		if (it.hidden) items.push({ title: "Unhide", icon: "eye", run: () => this.setHidden(it.id, false) });
+		else items.push({ title: "Hide", icon: "eye-off", run: () => this.setHidden(it.id, true) });
 		if (this.host.snip) items.push({ title: "Snip", icon: "scissors", warning: true, run: () => void this.snip(it) });
-		if (items.length) this.host.menu(e, items);
+		const n = this.hiddenCount();
+		if (n) items.push({ title: this.showHidden ? "Stop showing hidden notes" : `Show hidden notes (${n})`, icon: this.showHidden ? "eye-off" : "eye", run: () => this.toggleShowHidden() });
+		this.host.menu(e, items);
+	}
+
+	/** Hide a note from the board (it keeps its place, and its link stays in the note), or bring it back. Undo-able.
+	 * A hidden thread note takes its row with it, side notes included. */
+	private setHidden(id: string, hide: boolean): void {
+		if (this.busy) return;
+		const it = allItems(this.state).find((x) => x.id === id);
+		if (!it || !!it.hidden === hide) return;
+		const beat = this.state.scenes.flatMap((sc) => sc.beats).find((b) => b.item.id === id);
+		const sides = beat ? this.sideItems(this.state, beat).length : 0;
+		if (hide) this.openSet.delete(id);
+		this.commit(() => {
+			if (hide) it.hidden = true;
+			else delete it.hidden;
+		});
+		const name = this.nameOf(it.link);
+		if (!hide) return this.toast(`“${name}” is back in the weave`);
+		const also = sides ? ` with its ${sides === 1 ? "side note" : sides + " side notes"}` : "";
+		this.toast(this.showHidden ? `“${name}” is hidden${also}. It shows while hidden notes are shown` : `Hid “${name}”${also}. Its link stays in the note`);
+	}
+
+	/** Show the hidden notes (faded, each with an Unhide button), or put them away again. For this visit only. */
+	private toggleShowHidden(on = !this.showHidden): void {
+		const n = this.hiddenCount();
+		this.showHidden = on && n > 0;
+		this.render(true);
+		if (this.showHidden) this.toast(n === 1 ? "Showing 1 hidden note" : `Showing ${n} hidden notes`);
+	}
+
+	private syncHiddenOpt(): void {
+		const n = this.hiddenCount();
+		if (!n) this.showHidden = false;
+		this.hiddenOpt.hidden = !n;
+		this.hiddenBtn.textContent = this.showHidden ? "Hide them again" : n === 1 ? "Show the hidden note" : `Show the ${n} hidden notes`;
+		this.hiddenBtn.setAttribute("aria-pressed", String(this.showHidden));
 	}
 
 	/** Take a note out of the weave and its link out of the weave's note (the note itself stays). Undo puts both back. */
@@ -719,7 +789,7 @@ export class Weave {
 		if (this.undo.length > 50) this.undo.shift();
 		this.restores.set(base, restore);
 		this.undoBtn.disabled = false;
-		const name = this.host.info(it.link).title || it.link.split("/").pop() || it.link;
+		const name = this.nameOf(it.link);
 		this.toast(`Snipped “${name}”. The note itself is kept`);
 	}
 
@@ -757,6 +827,7 @@ export class Weave {
 		if (d && d.id === it.id) c.classList.add(K("is-slot"));
 		if (this.openSet.has(it.id)) c.classList.add(K("is-open"));
 		if (info.missing) c.classList.add(K("is-missing"));
+		if (it.hidden) c.classList.add(K("is-hidden"));
 		if (this.found?.id === it.id && this.found.timer) c.classList.add(K("is-found"));
 		const body = this.text(it);
 		if (!body) c.classList.add(K("no-body"));
@@ -765,6 +836,11 @@ export class Weave {
 		if (info.title) el("div", "t", c, info.title);
 		el("div", "b", c, body);
 		el("button", "open", c, info.missing ? "Create note" : "Open note").dataset.act = "open";
+		if (it.hidden) {
+			const u = el("button", "unhide", c, "Unhide");
+			u.dataset.act = "unhide";
+			u.title = "Show this note in the weave again";
+		}
 		return c;
 	}
 
@@ -792,8 +868,9 @@ export class Weave {
 		h.dataset.act = "loose-toggle";
 		h.setAttribute("aria-expanded", String(!min));
 		el("span", "chev", h, "▼");
-		el("span", "zone-label", h, "Loose · " + sc.loose.length);
-		if (!min) this.fadeEdges(this.tray(w, sc.loose, "Drop notes here.", "loose:" + sc.id));
+		const items = sc.loose.filter((x) => this.shown(x));
+		el("span", "zone-label", h, "Loose · " + items.length);
+		if (!min) this.fadeEdges(this.tray(w, items, "Drop notes here.", "loose:" + sc.id));
 	}
 
 	/** Notes cut off at an edge of a scrolling tray fade out there, while there is more to scroll that way. */
@@ -822,8 +899,9 @@ export class Weave {
 		bh.title = min ? "Open the basket" : "Close the basket";
 		el("span", "chev", bh, "▼");
 		el("span", "zone-label", bh, "Basket · not placed yet");
-		el("span", "count", bh, String(state.basket.length));
-		if (!min) this.fadeEdges(this.tray(bk, state.basket, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.", "basket"));
+		const items = state.basket.filter((x) => this.shown(x));
+		el("span", "count", bh, String(items.length));
+		if (!min) this.fadeEdges(this.tray(bk, items, state.scenes.length ? "Everything is placed." : "Add a scene below, then drag notes into it.", "basket"));
 	}
 
 	private render(animate: boolean): void {
@@ -878,8 +956,10 @@ export class Weave {
 			name.type = "text";
 			name.value = sc.name;
 			name.setAttribute("aria-label", "Scene name");
-			const notes = sc.beats.reduce((n, b) => n + 1 + this.sideItems(state, b).length, sc.loose.length);
-			el("span", "count", h, sc.beats.length + " beats · " + notes + " notes");
+			const beats = sc.beats.filter((b) => this.shown(b.item));
+			const notes = beats.reduce((n, b) => n + 1 + this.sideItems(state, b).filter((x) => this.shown(x)).length, sc.loose.filter((x) => this.shown(x)).length);
+			const hid = this.showHidden ? 0 : sc.beats.reduce((n, b) => n + (b.item.hidden ? 1 : 0) + this.sideItems(state, b).filter((x) => x.hidden).length, sc.loose.filter((x) => x.hidden).length);
+			el("span", "count", h, beats.length + " beats · " + notes + " notes" + (hid ? " · " + hid + " hidden" : ""));
 			const zap = el("button", "zap", h, "×");
 			zap.dataset.act = "remove-scene";
 			zap.setAttribute("aria-label", "Remove scene " + sc.name);
@@ -895,10 +975,11 @@ export class Weave {
 				i.setAttribute("aria-label", "Lane name");
 			});
 			const rows = el("div", "rows", loom);
-			if (!sc.beats.length) el("span", "rows-empty", rows, "Drop a note here to start the thread");
-			sc.beats.forEach((b, bi) => {
-				const r = el("div", "row" + (drag && drag.id === b.item.id ? " is-drag" : ""), rows);
-				const has = cols.map((c) => c.side !== "M" && (b.sides[c.id] ?? []).length > 0);
+			if (!beats.length) el("span", "rows-empty", rows, "Drop a note here to start the thread");
+			beats.forEach((b, bi) => {
+				const r = el("div", "row" + (drag && drag.id === b.item.id ? " is-drag" : "") + (b.item.hidden ? " is-hidden" : ""), rows);
+				const side = (id: string) => (b.sides[id] ?? []).filter((x) => this.shown(x));
+				const has = cols.map((c) => c.side !== "M" && side(c.id).length > 0);
 				if (has.some(Boolean)) stretchy.push(r);
 				cols.forEach((c, ci) => {
 					if (c.side === "M") {
@@ -907,9 +988,9 @@ export class Weave {
 						const card = m.appendChild(this.card(b.item, bi + 1));
 						// with the side lanes hidden, a small mark on the edge says notes wait on that side
 						if (hide)
-							for (const side of ["L", "R"] as const) {
-								const n = state.lanes.filter((l) => l.side === side).reduce((k, l) => k + (b.sides[l.id] ?? []).length, 0);
-								if (n) el("span", "hid " + side, card).title = n + (n === 1 ? " hidden note" : " hidden notes");
+							for (const s of ["L", "R"] as const) {
+								const n = state.lanes.filter((l) => l.side === s).reduce((k, l) => k + side(l.id).length, 0);
+								if (n) el("span", "hid " + s, card).title = n + (n === 1 ? " hidden note" : " hidden notes");
 							}
 						return;
 					}
@@ -917,7 +998,7 @@ export class Weave {
 					const outer = ci < mid ? has.slice(0, ci).some(Boolean) : has.slice(ci + 1).some(Boolean);
 					const cell = el("div", "cell side " + c.side + (has[ci] ? " has" : outer ? " bridge" : ""), r);
 					cell.dataset.lane = c.id;
-					(b.sides[c.id] ?? []).forEach((it) => cell.appendChild(this.card(it)));
+					side(c.id).forEach((it) => cell.appendChild(this.card(it)));
 				});
 			});
 			if (ui.loosePos === "bottom") this.looseStrip(s, sc, si);
@@ -932,6 +1013,7 @@ export class Weave {
 
 		if (before) this.flip(before);
 		this.undoBtn.disabled = !this.undo.length;
+		this.syncHiddenOpt();
 	}
 
 	/** In skins where a note stretches to the height of its row (Snap), a thread note beside taller side
@@ -1040,14 +1122,18 @@ export class Weave {
 		const p = this.take(s, id);
 		if (!p) return s;
 		const flat = [p.item, ...this.sideItems(s, p)];
-		if (t.type === "basket") s.basket.splice(t.index, 0, ...flat);
-		else if (t.type === "loose") s.scenes[t.scene].loose.splice(t.index, 0, ...flat);
-		else if (t.type === "chain") s.scenes[t.scene].beats.splice(t.index, 0, p);
+		// the target counts only the notes on the board; hidden ones in between keep their places
+		const v = (x: WItem) => this.shown(x), vb = (b: WBeat) => this.shown(b.item);
+		if (t.type === "basket") s.basket.splice(at(s.basket, t.index, v), 0, ...flat);
+		else if (t.type === "loose") s.scenes[t.scene].loose.splice(at(s.scenes[t.scene].loose, t.index, v), 0, ...flat);
+		else if (t.type === "chain") s.scenes[t.scene].beats.splice(at(s.scenes[t.scene].beats, t.index, vb), 0, p);
 		else {
 			const sc = s.scenes[t.scene];
-			const b = sc.beats[t.beat];
-			if (b) (b.sides[t.lane] = b.sides[t.lane] ?? []).splice(t.index, 0, ...flat);
-			else sc.beats.push(p);
+			const b = sc.beats[at(sc.beats, t.beat, vb)];
+			if (b) {
+				const arr = (b.sides[t.lane] = b.sides[t.lane] ?? []);
+				arr.splice(at(arr, t.index, v), 0, ...flat);
+			} else sc.beats.push(p);
 		}
 		return s;
 	}
@@ -1662,19 +1748,20 @@ export class Weave {
 	/** Every note in the weave, in the order it reads from top to bottom. */
 	private places(): Place[] {
 		const s = this.state, ui = this.host.ui, out: Place[] = [];
-		const add = (it: WItem, where: string) => {
-			const info = this.host.info(it.link);
-			out.push({ id: it.id, link: it.link, title: info.title || it.link.split("/").pop() || it.link, where });
+		const add = (it: WItem, where: string, under = false) => {
+			out.push({ id: it.id, link: it.link, title: this.nameOf(it.link), where, hidden: !!it.hidden || under });
 		};
 		const basket = () => s.basket.forEach((it) => add(it, "Basket"));
 		if (ui.basketPin !== "bottom") basket();
 		s.scenes.forEach((sc) => {
 			const loose = () => sc.loose.forEach((it) => add(it, sc.name + " · Loose"));
 			if (ui.loosePos === "top") loose();
-			sc.beats.forEach((b, bi) => {
-				const side = (l: { id: string; name: string }) => (b.sides[l.id] ?? []).forEach((it) => add(it, `${sc.name} · ${l.name}, by ${bi + 1}`));
+			let n = 0; // numbered as on the board, where a hidden note may not be drawn
+			sc.beats.forEach((b) => {
+				const num = this.shown(b.item) ? " " + ++n : "";
+				const side = (l: { id: string; name: string }) => (b.sides[l.id] ?? []).forEach((it) => add(it, `${sc.name} · ${l.name}${num ? ", by" + num : ""}`, !!b.item.hidden));
 				s.lanes.filter((l) => l.side === "L").forEach(side);
-				add(b.item, `${sc.name} · ${s.thread} ${bi + 1}`);
+				add(b.item, `${sc.name} · ${s.thread}${num}`);
 				s.lanes.filter((l) => l.side === "R").forEach(side);
 			});
 			if (ui.loosePos !== "top") loose();
@@ -1744,7 +1831,7 @@ export class Weave {
 			row.dataset.id = p.id;
 			row.setAttribute("role", "option");
 			this.marked(el("div", "find-title", row), p.title, terms);
-			el("div", "find-where", row, p.where);
+			el("div", "find-where", row, p.where + (p.hidden ? " · hidden" : ""));
 			if (score === 2) this.snippet(row, p, terms);
 		});
 		if (n > 60) el("div", "find-note", list, `${n - 60} more. Type a bit more to narrow it down.`);
@@ -1837,6 +1924,11 @@ export class Weave {
 		if (sc && kind === "loose" && this.flag("min", sc)) {
 			this.host.flags["min:" + sc.name] = false;
 			saveUi = true;
+		}
+		if (!this.showHidden && this.places().find((p) => p.id === id)?.hidden) {
+			// a hidden note: show the hidden ones, so it can be seen (and unhidden)
+			this.showHidden = true;
+			this.toast("Showing hidden notes");
 		}
 		if (kind === "side" && this.sidesHidden) {
 			this.host.flags[SIDES] = false;
@@ -1936,6 +2028,9 @@ export class Weave {
 		} else if (act === "open") {
 			const link = b.closest<HTMLElement>(Q(".card"))?.dataset.link;
 			if (link) this.host.open(link);
+		} else if (act === "unhide") {
+			const id = b.closest<HTMLElement>(Q(".card"))?.dataset.id;
+			if (id) this.setHidden(id, false);
 		} else if (!sc) return;
 		else if (act === "collapse") {
 			// saved with the weave, outside undo: folding a scene is not an edit to the arrangement
