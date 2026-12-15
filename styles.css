@@ -2236,8 +2236,9 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 @container yw (max-width: 520px) {
 	.yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray .yw-card { flex-basis: 140px; }
 }
-/* Resonance: the notes' glow needs room inside a tray that scrolls, or its edges are cut off. */
-.yw-root.yw-root[data-skin="resonance"][data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray { padding: 6px 10px 16px; margin: -2px -10px -6px; }
+/* A tray that scrolls cuts off whatever leaves its box, so it is given room above and below for a note's ripple and glow; the room is taken back with margins, and the header keeps its clicks. */
+.yw-root.yw-root[data-skin="resonance"][data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray { padding: 20px 10px 26px; margin: -16px -10px -12px; }
+.yw-root.yw-root[data-skin="resonance"] :is(.yw-basket-head, .yw-loose-head) { position: relative; z-index: 1; }
 
 .yw-root .yw-shelf { flex: none; position: relative; z-index: 4; background: var(--chrome); }
 .yw-root .yw-shelf.yw-top { border-bottom: 1px solid var(--line); box-shadow: 0 6px 14px -12px rgba(30, 20, 60, .35); }
@@ -2254,7 +2255,7 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf.yw-top { box-shadow: 0 8px 18px -14px var(--yg-well-a); }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf.yw-bottom { box-shadow: 0 -8px 18px -14px var(--yg-well-a); }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-basket { padding: 4px 16px 6px; box-shadow: none; border: 0; border-image: none; background: transparent; }
-.yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-tray { padding: 6px 10px 16px; margin: 0 -10px; }
+.yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-tray { padding: 20px 10px 16px; margin: -14px -10px 0; }
 
 /* While there's more to scroll that way, a tray's edge fades the notes out over a short band. */
 .yw-root :is(.yw-basket, .yw-loose) .yw-tray { --fs: 0px; --fe: 0px; --fl: 16px; }
