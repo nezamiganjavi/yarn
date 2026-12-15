@@ -1597,7 +1597,7 @@ class YarnSettingTab extends PluginSettingTab {
 			.addToggle((t) => t.setValue(w.showNumbers).onChange(async (v) => ((w.showNumbers = v), await saveWeave())));
 		new Setting(containerEl)
 			.setName("Keep the thread centred")
-			.setDesc("A scene with lanes on one side only leaves the same room on the other side, so the thread stays in the middle. Not on a phone-width weave, where the room is needed.")
+			.setDesc("With lanes on one side only, the scenes move sideways into the free margin so the thread sits in the middle of the window. No lane gets narrower; with no margin to spare (a phone, or the Wide setting on a small window) nothing moves.")
 			.addToggle((t) => t.setValue(!!w.centerThread).onChange(async (v) => ((w.centerThread = v), await saveWeave())));
 
 		containerEl.createEl("p", {

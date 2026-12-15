@@ -14,7 +14,7 @@ export interface WeaveUi {
 	trayRows: "full" | "one";
 	/** Number the beats along the thread (1, 2, 3...). Off hides the numbers. */
 	showNumbers: boolean;
-	/** Keep the thread in the middle of a scene even when it has more lanes on one side than the other. */
+	/** Keep the thread in the middle of the window when there are more lanes on one side than the other: the board moves sideways into its free margin, and no lane gets narrower. */
 	centerThread?: boolean;
 	/** Defaults for new weaves: comma-separated lane names. */
 	defLeft: string;
@@ -281,6 +281,8 @@ export class Weave {
 	private raf = 0;
 	/** Watches notes that their row can stretch taller (see fillStretched). */
 	private fill: ResizeObserver | null = null;
+	private centreRo: ResizeObserver | null = null;
+	private midCol = 0;
 	private reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 	constructor(parent: HTMLElement, host: WeaveHost, model: WeaveModel) {
@@ -343,8 +345,7 @@ export class Weave {
 		this.root.dataset.skin = liveSkin(ui.skin);
 		if (ui.showNumbers === false) this.root.dataset.nums = "off";
 		else delete this.root.dataset.nums;
-		if (ui.centerThread) this.root.dataset.center = "on";
-		else delete this.root.dataset.center;
+		this.centre();
 		if (ui.trayRows === "one") this.root.dataset.rows = "one";
 		else delete this.root.dataset.rows;
 		if (ui.form === "snap" && ui.skin === "resonance") this.root.dataset.form = ui.form;
@@ -386,6 +387,7 @@ export class Weave {
 		this.ac.abort();
 		if (this.found) clearTimeout(this.found.timer);
 		this.fill?.disconnect();
+		this.centreRo?.disconnect();
 		cancelAnimationFrame(this.raf);
 		if (this.press) clearTimeout(this.press.timer);
 		this.root.remove();
@@ -851,12 +853,8 @@ export class Weave {
 		const cols = [...lanes.filter((l) => l.side === "L"), { id: "thread", name: state.thread, side: "M" }, ...lanes.filter((l) => l.side === "R")];
 		const mid = cols.findIndex((c) => c.side === "M");
 		board.className = K("board " + ui.density);
-		const tracks = cols.map((c) => (c.side === "M" ? "minmax(118px, 1.4fr)" : "minmax(84px, 1fr)"));
-		board.style.setProperty("--cols", tracks.join(" "));
-		// the same lanes with empty ones added on the lighter side, for "Keep the thread centred"
-		const lean = cols.length - 1 - 2 * mid, spare = Array(Math.abs(lean)).fill("minmax(84px, 1fr)");
-		board.style.setProperty("--cols-c", (lean > 0 ? [...spare, ...tracks] : [...tracks, ...spare]).join(" "));
-		board.style.setProperty("--col0", String(lean > 0 ? lean + 1 : 1));
+		board.style.setProperty("--cols", cols.map((c) => (c.side === "M" ? "minmax(118px, 1.4fr)" : "minmax(84px, 1fr)")).join(" "));
+		this.midCol = mid;
 		this.trayScroll.clear();
 		this.trayBack = [];
 		for (const t of this.root.querySelectorAll<HTMLElement>(Q(".tray")))
@@ -950,9 +948,29 @@ export class Weave {
 			if (at) [t.scrollLeft, t.scrollTop] = at;
 		}
 		if (this.scroller.scrollTop !== scrollAt) this.scroller.scrollTop = scrollAt;
+		this.centre();
 
 		if (before) this.flip(before);
 		this.undoBtn.disabled = !this.undo.length;
+	}
+
+	/** "Keep the thread centred": with more lanes on one side, the thread sits off to the other. The board moves
+	 * sideways, as far as its free margin allows, until the thread is in the middle of the window. Nothing gets
+	 * narrower, and on a full-width board (a phone) nothing moves. */
+	private centre(): void {
+		const { board, scroller } = this;
+		if (!this.host.ui.centerThread) return void (board.style.left = "");
+		this.centreRo ??= new ResizeObserver(() => this.centre());
+		this.centreRo.observe(scroller);
+		const midEl = board.querySelector(Q(".lanes"))?.children[this.midCol] as HTMLElement | undefined;
+		if (!midEl) return; // every scene folded: keep the place it had
+		const cur = parseFloat(board.style.left) || 0;
+		const s = scroller.getBoundingClientRect(), m = midEl.getBoundingClientRect(), cs = getComputedStyle(scroller);
+		const inner = scroller.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+		const room = Math.max(0, (inner - board.offsetWidth) / 2);
+		const want = s.left + scroller.clientLeft + scroller.clientWidth / 2 - (m.left + m.width / 2 - cur);
+		const to = Math.round(Math.max(-room, Math.min(room, want)));
+		if (to !== cur) board.style.left = to ? to + "px" : "";
 	}
 
 	/** In skins where a note stretches to the height of its row (Snap), a thread note beside taller side
