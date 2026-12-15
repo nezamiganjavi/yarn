@@ -1193,7 +1193,7 @@ export class Weave {
 	}
 	/** Where the line of light goes for a landing place: across a seam of the thread or a side lane, upright
 	 * between two loose notes, or as a soft outline around an empty place. Null when the place is not on the page. */
-	private seamBox(t: Target): { x: number; y: number; w: number; h: number; kind: "h" | "v" | "box" } | null {
+	private seamBox(t: Target): { x: number; y: number; w: number; h: number; kind: "h" | "v" | "box"; edge?: "start" | "end" } | null {
 		const d = this.drag as Drag;
 		const FREE = Q(".card:not(.is-carried)");
 		const box = (e: Element | null | undefined) => {
@@ -1228,11 +1228,18 @@ export class Weave {
 			const cards = Array.from(cell.querySelectorAll(FREE)).map((c) => c.getBoundingClientRect());
 			if (!cards.length) return box(cell);
 			const r = cell.getBoundingClientRect();
+			// a lane's first or last place is an outer edge unless the row beyond carries a note in the same lane
+			const filled = (row?: HTMLElement) => !!row?.querySelector(`[data-lane="${CSS.escape(t.lane)}"] ${FREE}`);
+			if (t.index <= 0 && !filled(rows[t.beat - 1])) return { x: r.left, y: cards[0].top, w: r.width, h: 3, kind: "h", edge: "start" };
+			if (t.index >= cards.length && !filled(rows[t.beat + 1])) return { x: r.left, y: cards[cards.length - 1].bottom - 3, w: r.width, h: 3, kind: "h", edge: "end" };
 			return { x: r.left, y: (t.index < cards.length ? cards[t.index].top : cards[cards.length - 1].bottom) - 1.5, w: r.width, h: 3, kind: "h" };
 		}
 		const i = t.type === "chain" ? Math.min(t.index, rows.length) : rows.length;
 		const m = (rows[Math.min(i, rows.length - 1)].querySelector(Q(".cell.mid")) as HTMLElement).getBoundingClientRect();
-		return { x: m.left, y: (i < rows.length ? m.top : m.bottom) - 1.5, w: m.width, h: 3, kind: "h" };
+		// before the first note and after the last there is no seam between two notes: the line keeps just inside the edge
+		if (i <= 0) return { x: m.left, y: m.top, w: m.width, h: 3, kind: "h", edge: "start" };
+		if (i >= rows.length) return { x: m.left, y: m.bottom - 3, w: m.width, h: 3, kind: "h", edge: "end" };
+		return { x: m.left, y: m.top - 1.5, w: m.width, h: 3, kind: "h" };
 	}
 	private placeSeam(): void {
 		const d = this.drag as Drag, s = d.seam as HTMLElement;
@@ -1249,6 +1256,7 @@ export class Weave {
 		// it glides from one place to the next, but appears where it is needed rather than flying in
 		s.style.transition = was && !this.reduced ? "" : "none";
 		s.dataset.kind = b.kind;
+		s.dataset.edge = b.edge ?? "";
 		s.style.width = b.w + "px";
 		s.style.height = b.h + "px";
 		s.style.transform = `translate(${b.x - o.left}px,${b.y - o.top}px)`;
