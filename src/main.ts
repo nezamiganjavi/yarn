@@ -142,7 +142,7 @@ const DEFAULTS: YarnSettings = {
 	pullTags: false,
 	pullProps: false,
 	pullPropNames: "created",
-	weave: { skin: "snap", form: "snap", carry: "seam", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: "off", trayRows: "full", showNumbers: true, defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
+	weave: { skin: "snap", form: "snap", carry: "seam", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: "off", trayRows: "full", showNumbers: true, width: "narrow", defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" },
 	weaveFlags: {},
 };
 
@@ -1591,6 +1591,15 @@ class YarnSettingTab extends PluginSettingTab {
 			.setName("Loose strips start minimized")
 			.setDesc("Each scene still remembers it once you open or minimize its strip.")
 			.addToggle((t) => t.setValue(w.looseDefaultMin).onChange(async (v) => ((w.looseDefaultMin = v), await saveWeave())));
+		new Setting(containerEl)
+			.setName("Weave width")
+			.setDesc("How wide the scenes may grow on a wide window. On a phone the weave always fills the screen.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ narrow: "Narrow", medium: "Medium", wide: "Wide" })
+					.setValue(w.width ?? "narrow")
+					.onChange(async (v) => ((w.width = v as WeaveUi["width"]), await saveWeave())),
+			);
 		new Setting(containerEl)
 			.setName("Number the notes on the thread")
 			.setDesc("Shows 1, 2, 3… beside each note in the middle lane. Turn off to hide the numbers in every weave.")

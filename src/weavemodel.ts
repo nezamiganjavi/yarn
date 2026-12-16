@@ -6,6 +6,8 @@ export interface WItem {
 	id: string;
 	/** Link target as written in the note, e.g. "Folder/Note". */
 	link: string;
+	/** Kept in its place and linked in the note, but not shown on the board (unless hidden notes are shown). */
+	hidden?: boolean;
 }
 export interface WBeat {
 	item: WItem;
@@ -147,6 +149,7 @@ export function parseWeave(body: string, d: WeaveDefaults): WeaveModel {
 		const link = first(raw);
 		if (!link) continue;
 		const item = newItem(link);
+		if (/\]\][ \t]*\(hidden\)\s*$/i.test(raw)) item.hidden = true;
 		const indented = /^\s+/.test(raw);
 		const lane = /^\s*[-*+]\s+\(([^)]*)\)/.exec(raw);
 		if (/^\s*(?:[-*+]\s+)?~/.test(raw) || !scene) (scene ? scene.loose : m.basket).push(item);
@@ -164,7 +167,7 @@ export function parseWeave(body: string, d: WeaveDefaults): WeaveModel {
 }
 
 export function serializeWeave(m: WeaveModel): string {
-	const l = (it: WItem) => `[[${it.link}]]`;
+	const l = (it: WItem) => `[[${it.link}]]` + (it.hidden ? " (hidden)" : "");
 	const list = (side: "L" | "R") => m.lanes.filter((x) => x.side === side).map((x) => x.name.replace(/,/g, " ")).join(", ");
 	const out = [`left: ${list("L")}`, `thread: ${m.thread}`, `right: ${list("R")}`];
 	for (const it of m.basket) out.push(`~ ${l(it)}`);
