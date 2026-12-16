@@ -299,6 +299,7 @@ export class Weave {
 	/** Watches notes that their row can stretch taller (see fillStretched). */
 	private fill: ResizeObserver | null = null;
 	private centreRo: ResizeObserver | null = null;
+	private sortedEl!: HTMLElement;
 	private midCol = 0;
 	private reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -418,7 +419,9 @@ export class Weave {
 		const sig = { signal: this.ac.signal };
 		const bar = el("header", "bar", this.root);
 		const bt = el("div", "bar-title", bar);
-		const eyebrow = el("div", "eyebrow", bt, "Weave");
+		const eyeline = el("div", "eyeline", bt);
+		const eyebrow = el("div", "eyebrow", eyeline, "Weave");
+		this.sortedEl = el("span", "sorted", eyeline);
 		if (this.host.openSource) {
 			eyebrow.textContent = "Weave · open note";
 			eyebrow.addEventListener("click", () => this.host.openSource?.());
@@ -1053,6 +1056,32 @@ export class Weave {
 		if (before) this.flip(before);
 		this.undoBtn.disabled = !this.undo.length;
 		this.syncHiddenOpt();
+		this.syncSorted();
+	}
+
+	/** "Sorted 34/52" beside the weave's name: how many of its notes have a place on a thread or in a lane.
+	 * Notes still in the basket or a loose strip are not sorted yet; a hidden note is done with, so it counts as sorted. */
+	private syncSorted(): void {
+		let all = 0, done = 0;
+		const tally = (items: WItem[], placed: boolean) => {
+			for (const it of items) {
+				all++;
+				if (placed || it.hidden) done++;
+			}
+		};
+		tally(this.state.basket, false);
+		for (const sc of this.state.scenes) {
+			tally(sc.loose, false);
+			for (const b of sc.beats) {
+				tally([b.item], true);
+				for (const side of Object.values(b.sides)) tally(side, true);
+			}
+		}
+		const s = this.sortedEl;
+		s.hidden = !all;
+		s.textContent = `Sorted ${done}/${all}`;
+		s.classList.toggle(K("all"), all > 0 && done === all);
+		s.title = `${done} of ${all} notes are on a thread or in a lane. Notes in the basket or a loose strip are not sorted yet; hidden notes count as sorted.`;
 	}
 
 	/** "Keep the thread centred": with more lanes on one side, the thread sits off to the other. The board moves

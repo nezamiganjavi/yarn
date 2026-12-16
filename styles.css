@@ -1090,6 +1090,9 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .yw-root .yw-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 10px; background: var(--chrome); padding-left: 12px; padding-right: 12px; border-bottom: 1px solid var(--line); }
 .yw-root .yw-bar-title { flex: 1 1 180px; min-width: 0; }
+.yw-root .yw-eyeline { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.yw-root .yw-sorted { font-size: 11px; letter-spacing: .04em; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.yw-root .yw-sorted.yw-all { color: var(--thread); }
 .yw-root .yw-eyebrow { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--thread); font-weight: 600; }
 .yw-root .yw-bar h1 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.25; text-wrap: balance; color: var(--title); }
 .yw-root .yw-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -2436,3 +2439,23 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root .yw-card .yw-unhide { display: inline-block; margin-top: 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--sunk); color: var(--fg); font-size: 11.5px; font-weight: 500; padding: 3px 10px; cursor: pointer; }
 .yw-root .yw-card .yw-open + .yw-unhide { margin-left: 6px; }
 .yw-root .yw-hidden-opt:not([hidden]) { display: contents; }
+
+/* Scrollbars in the weave's own colours, on a desktop: a slim rounded thumb with no arrows or track. A phone keeps its own. */
+.yw-root { --yw-scroll: color-mix(in srgb, var(--muted) 34%, transparent); --yw-scroll-on: color-mix(in srgb, var(--muted) 62%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] { --yw-scroll: color-mix(in oklab, var(--yg-accent) 26%, transparent); --yw-scroll-on: color-mix(in oklab, var(--yg-accent) 55%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] .yw-sorted { font-family: var(--yg-sans); font-size: 10.5px; color: var(--yg-ink-3); }
+.yw-root.yw-root[data-skin="resonance"] .yw-sorted.yw-all { color: var(--yg-accent); }
+@media (hover: hover) and (pointer: fine) {
+	@supports selector(::-webkit-scrollbar) {
+		.yw-root, .yw-root * { scrollbar-width: auto !important; scrollbar-color: auto !important; }
+		.yw-root ::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+		.yw-root ::-webkit-scrollbar-track, .yw-root ::-webkit-scrollbar-corner { background: transparent; }
+		.yw-root ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+		.yw-root ::-webkit-scrollbar-thumb { background: var(--yw-scroll); background-clip: padding-box; border: 4px solid transparent; border-radius: 999px; min-height: 36px; min-width: 36px; }
+		.yw-root ::-webkit-scrollbar-thumb:hover, .yw-root ::-webkit-scrollbar-thumb:active { background: var(--yw-scroll-on); background-clip: padding-box; border-width: 3px; }
+		.yw-root .yw-tray::-webkit-scrollbar { height: 10px; }
+	}
+	@supports not selector(::-webkit-scrollbar) {
+		.yw-root, .yw-root * { scrollbar-width: thin; scrollbar-color: var(--yw-scroll) transparent; }
+	}
+}
