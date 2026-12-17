@@ -38,7 +38,7 @@ const dark = params.get("theme") === "dark";
 document.body.classList.add(dark ? "theme-dark" : "theme-light");
 const log = (msg: string) => ((document.getElementById("log") as HTMLElement).textContent = msg);
 
-const ui: WeaveUi = { skin: params.get("skin") ?? "snap", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: (params.get("pin") as WeaveUi["basketPin"]) ?? "off", trayRows: params.get("rows") === "one" ? "one" : "full", showNumbers: params.get("nums") !== "off", width: (params.get("width") as WeaveUi["width"]) ?? "narrow", form: params.get("form") === "classic" ? undefined : "snap", carry: params.get("carry") === "live" ? "live" : "seam", defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" };
+const ui: WeaveUi = { skin: params.get("skin") ?? "snap", density: "peek", loosePos: "bottom", looseDefaultMin: false, basketPin: (params.get("pin") as WeaveUi["basketPin"]) ?? "off", trayRows: params.get("rows") === "one" ? "one" : "full", showNumbers: params.get("nums") !== "off", centerThread: !!params.get("center"), width: (params.get("width") as WeaveUi["width"]) ?? "narrow", form: params.get("form") === "classic" ? undefined : "snap", carry: params.get("carry") === "live" ? "live" : "seam", defLeft: "Keep in mind", defThread: "Thread", defRight: "Texture" };
 const defaults = { left: ui.defLeft, thread: ui.defThread, right: ui.defRight };
 const keyOf = (l: string) => l.toLowerCase();
 
@@ -159,7 +159,7 @@ if (big > 0) {
 if (ui.skin === "resonance") {
 	const app = document.getElementById("app") as HTMLElement;
 	const yw = app.querySelector<HTMLElement>(".yw-root");
-	if (yw) { yw.classList.add("yg-scope"); yw.dataset.yp = params.get("yp") ?? "aura"; }
+	if (yw) { yw.classList.add("yg-scope"); yw.dataset.yp = params.get("yp") ?? "aura"; yw.dataset.ys = params.get("ys") ?? "colour"; }
 	attachFeel(app, { restAfter: () => 0 });
 }
 // Ctrl/Cmd+F finds a note, as the weave view's own shortcut does in Obsidian

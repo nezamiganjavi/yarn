@@ -94,6 +94,8 @@ interface YarnSettings {
 	globalTheme: "basic" | "resonance";
 	/** Resonance: the colour of its light. */
 	resonancePalette: "aura" | "tide" | "ember" | "meadow";
+	/** The shade of pressed-in shapes in Resonance: in the hue of the palette, or plain grey. */
+	resonanceShade: "colour" | "grey";
 	/** Resonance: the search bar and + button fade away after a few idle seconds. */
 	resonanceRest: boolean;
 	/** Templater template for pulled threads; empty = Templater's folder template, if any. */
@@ -131,6 +133,7 @@ const DEFAULTS: YarnSettings = {
 	cardFont: "system",
 	globalTheme: "basic",
 	resonancePalette: "aura",
+	resonanceShade: "colour",
 	resonanceRest: true,
 	pullTemplate: "",
 	pullOpen: "stay",
@@ -341,6 +344,7 @@ export default class YarnPlugin extends Plugin {
 		if (!el) return;
 		el.classList.add("yg-scope");
 		el.dataset.yp = this.settings.resonancePalette;
+		el.dataset.ys = this.settings.resonanceShade === "grey" ? "grey" : "colour";
 	}
 
 	private sidebarsWereOpen: { left: boolean; right: boolean } | null = null;
@@ -1326,6 +1330,19 @@ class YarnSettingTab extends PluginSettingTab {
 						}),
 				);
 			new Setting(containerEl)
+				.setName("Resonance shadows")
+				.setDesc("The soft shade inside notes and scenes: tinted with the palette's colour, or plain grey.")
+				.addDropdown((d) =>
+					d
+						.addOptions({ colour: "Coloured", grey: "Grey" })
+						.setValue(s.resonanceShade === "grey" ? "grey" : "colour")
+						.onChange(async (v) => {
+							s.resonanceShade = v as YarnSettings["resonanceShade"];
+							await save(false);
+							this.plugin.updateChrome();
+						}),
+				);
+			new Setting(containerEl)
 				.setName("Rest when idle")
 				.setDesc("Resonance: the search bar and the + button fade away after a few seconds without input, and return when you move, scroll or tap.")
 				.addToggle((t) => t.setValue(s.resonanceRest).onChange(async (v) => ((s.resonanceRest = v), await save(false))));
@@ -1587,6 +1604,10 @@ class YarnSettingTab extends PluginSettingTab {
 			.setName("Number the notes on the thread")
 			.setDesc("Shows 1, 2, 3… beside each note in the middle lane. Turn off to hide the numbers in every weave.")
 			.addToggle((t) => t.setValue(w.showNumbers).onChange(async (v) => ((w.showNumbers = v), await saveWeave())));
+		new Setting(containerEl)
+			.setName("Keep the thread centred")
+			.setDesc("With lanes on one side only, the scenes move sideways into the free margin so the thread sits in the middle of the window. No lane gets narrower; with no margin to spare (a phone, or the Wide setting on a small window) nothing moves.")
+			.addToggle((t) => t.setValue(!!w.centerThread).onChange(async (v) => ((w.centerThread = v), await saveWeave())));
 
 		containerEl.createEl("p", {
 			cls: "setting-item-description",

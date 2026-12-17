@@ -1090,6 +1090,9 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .yw-root .yw-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 10px; background: var(--chrome); padding-left: 12px; padding-right: 12px; border-bottom: 1px solid var(--line); }
 .yw-root .yw-bar-title { flex: 1 1 180px; min-width: 0; }
+.yw-root .yw-eyeline { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.yw-root .yw-sorted { font-size: 11px; letter-spacing: .04em; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.yw-root .yw-sorted.yw-all { color: var(--thread); }
 .yw-root .yw-eyebrow { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--thread); font-weight: 600; }
 .yw-root .yw-bar h1 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.25; text-wrap: balance; color: var(--title); }
 .yw-root .yw-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1106,7 +1109,7 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 .yw-root .yw-btn.yw-eye[aria-pressed="true"] { background: var(--sunk); border-color: var(--line); color: var(--accent); }
 .yw-root .yw-wrap { flex: 1; min-height: 0; display: flex; }
 .yw-root .yw-scroller { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding-block: 12px 96px; background: var(--ground-image); padding-left: 12px; padding-right: 12px; }
-.yw-root .yw-board { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.yw-root .yw-board { position: relative; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 /* Weave width setting: Narrow is the 900px above; a phone is narrower than any of them anyway. */
 .yw-root[data-width="medium"] .yw-board { max-width: 1240px; }
 .yw-root[data-width="wide"] .yw-board { max-width: none; }
@@ -1297,6 +1300,8 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	--yg-snap: cubic-bezier(.2, 1.3, .32, 1);
 	--yg-flow: cubic-bezier(.22, .82, .2, 1);
 
+	/* The shade of pressed-in shapes is drawn in violet below; each palette turns it to its own hue (--yg-turn, degrees), and the "Grey" shadows setting drains it (--yg-sc). */
+	--yg-turn: 0; --yg-sc: 1;
 	/* One surface. Things are the surface raised (white, lit, glowing beneath) or pressed in (shaded). */
 	--yg-ink: #1a1724;
 	--yg-ink-2: rgba(26, 23, 36, .76);
@@ -1304,13 +1309,13 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	--yg-surface: #fff;
 	--yg-solid: #fff;
 	--yg-hi: #fff;                                   /* light catching the raised edge */
-	--yg-edge: rgba(120, 96, 170, .07);
-	--yg-contact: rgba(110, 84, 160, .13);
-	--yg-well-a: rgba(130, 104, 180, .2);            /* shade inside a pressed-in shape */
+	--yg-edge: oklch(from rgba(120, 96, 170, .07) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));
+	--yg-contact: oklch(from rgba(110, 84, 160, .13) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));
+	--yg-well-a: oklch(from rgba(130, 104, 180, .2) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));            /* shade inside a pressed-in shape */
 	--yg-well-b: #fff;
-	--yg-lip: rgba(104, 78, 158, .2);                  /* the crisp line where a pressed-in shape meets the surface */
-	--yg-hair: rgba(110, 90, 160, .12);
-	--yg-sunk: rgba(120, 96, 170, .08);
+	--yg-lip: oklch(from rgba(104, 78, 158, .2) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));                  /* the crisp line where a pressed-in shape meets the surface */
+	--yg-hair: oklch(from rgba(110, 90, 160, .12) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));
+	--yg-sunk: oklch(from rgba(120, 96, 170, .08) l calc(c * var(--yg-sc)) calc(h + var(--yg-turn)));
 	--yg-glow-a: 46%;                                /* strength of the glow at rest */
 	--yg-glow-k: 30%;                                /* extra strength when raised */
 	--yg-float: 0 0 0 1px var(--yg-edge), -14px 22px 60px -18px color-mix(in oklab, var(--yg-g1) 60%, transparent), 14px 26px 64px -18px color-mix(in oklab, var(--yg-g2) 60%, transparent);
@@ -1332,6 +1337,11 @@ body.yarn-chrome-hidden .yw-root .yw-bar {
 	--yg-glow-a: 30%;
 	--yg-glow-k: 36%;
 }
+
+.yg-scope[data-yp="tide"] { --yg-turn: -70; }
+.yg-scope[data-yp="ember"] { --yg-turn: 90; }
+.yg-scope[data-yp="meadow"] { --yg-turn: -150; }
+.yg-scope[data-ys="grey"] { --yg-sc: 0; }
 
 /* Palettes: the colour of the surface's own light. Notes keep their hue as the colour of their glow. */
 .yg-scope[data-yp="aura"], .yg-scope {
@@ -2150,6 +2160,8 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
    beneath them go below instead: the channel, then the bridges and the landing wave. Each loom keeps those
    negative levels to itself, so they stay above the scene's own surface. */
 .yw-root.yw-root[data-skin="resonance"] .yw-loom { isolation: isolate; }
+/* The loom reaches past its own bottom so note shadows are not cut off; that reach must not cover the Loose header below it (clicks and the pointer cursor went to the loom). */
+.yw-root.yw-root[data-skin="resonance"] .yw-loose { position: relative; z-index: 1; }
 .yw-root.yw-root[data-skin="resonance"] .yw-card:not(.yw-ghost) { z-index: auto; }
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-mid::before { z-index: -2; }
 .yw-root.yw-root[data-skin="resonance"] .yw-cell.yw-bridge::after { z-index: -1; }
@@ -2237,8 +2249,9 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 @container yw (max-width: 520px) {
 	.yw-root[data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray .yw-card { flex-basis: 140px; }
 }
-/* Resonance: the notes' glow needs room inside a tray that scrolls, or its edges are cut off. */
-.yw-root.yw-root[data-skin="resonance"][data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray { padding: 6px 10px 16px; margin: -2px -10px -6px; }
+/* A tray that scrolls cuts off whatever leaves its box, so it is given room above and below for a note's ripple and glow; the room is taken back with margins, and the header keeps its clicks. */
+.yw-root.yw-root[data-skin="resonance"][data-rows="one"] :is(.yw-basket, .yw-loose) .yw-tray { padding: 20px 10px 26px; margin: -16px -10px -12px; }
+.yw-root.yw-root[data-skin="resonance"] :is(.yw-basket-head, .yw-loose-head) { position: relative; z-index: 1; }
 
 .yw-root .yw-shelf { flex: none; position: relative; z-index: 4; background: var(--chrome); }
 .yw-root .yw-shelf.yw-top { border-bottom: 1px solid var(--line); box-shadow: 0 6px 14px -12px rgba(30, 20, 60, .35); }
@@ -2255,7 +2268,7 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf.yw-top { box-shadow: 0 8px 18px -14px var(--yg-well-a); }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf.yw-bottom { box-shadow: 0 -8px 18px -14px var(--yg-well-a); }
 .yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-basket { padding: 4px 16px 6px; box-shadow: none; border: 0; border-image: none; background: transparent; }
-.yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-tray { padding: 6px 10px 16px; margin: 0 -10px; }
+.yw-root.yw-root[data-skin="resonance"] .yw-shelf .yw-tray { padding: 20px 10px 16px; margin: -14px -10px 0; }
 
 /* While there's more to scroll that way, a tray's edge fades the notes out over a short band. */
 .yw-root :is(.yw-basket, .yw-loose) .yw-tray { --fs: 0px; --fe: 0px; --fl: 16px; }
@@ -2282,6 +2295,13 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root.yw-root[data-skin="resonance"] .yw-seam::before { content: ""; position: absolute; left: 3%; right: 3%; top: 50%; height: 26px; margin-top: -13px; background: radial-gradient(closest-side, color-mix(in oklab, var(--yg-g2) 95%, transparent), color-mix(in oklab, var(--yg-g1) 38%, transparent) 50%, transparent); animation: yg-seam 1500ms ease-in-out infinite alternate; }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="v"]::after { left: 50%; right: auto; top: 0; bottom: 0; width: 1.5px; height: auto; margin: 0 0 0 -.75px; background: linear-gradient(transparent, var(--sm-core) 7%, var(--sm-core) 93%, transparent); }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="v"]::before { left: 50%; right: auto; top: 3%; bottom: 3%; width: 26px; height: auto; margin: 0 0 0 -13px; animation-name: yg-seam-v; }
+/* At the first or last place of a thread or lane there is no second note: the line runs along the note's own edge, round its corners, and glows inward only. */
+.yw-root.yw-root[data-skin="resonance"] .yw-seam:is([data-edge="start"], [data-edge="end"])::after { left: 0; right: 0; height: 18px; margin: 0; background: none; border: 0 solid var(--sm-core); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="start"]::after { top: 0; border-top-width: 1.5px; border-radius: var(--ea) var(--eb) 0 0; }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="end"]::after { top: auto; bottom: 0; border-bottom-width: 1.5px; border-radius: 0 0 var(--eb) var(--ea); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam:is([data-edge="start"], [data-edge="end"])::before { left: 0; right: 0; height: 16px; margin: 0; }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="start"]::before { top: 0; border-radius: var(--ea) var(--eb) 0 0; transform-origin: 50% 0; background: radial-gradient(ellipse 47% 13px at 50% 0, color-mix(in oklab, var(--yg-g2) 95%, transparent), color-mix(in oklab, var(--yg-g1) 38%, transparent) 50%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] .yw-seam[data-edge="end"]::before { top: auto; bottom: 0; border-radius: 0 0 var(--eb) var(--ea); transform-origin: 50% 100%; background: radial-gradient(ellipse 47% 13px at 50% 100%, color-mix(in oklab, var(--yg-g2) 95%, transparent), color-mix(in oklab, var(--yg-g1) 38%, transparent) 50%, transparent); }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"] { border-radius: var(--radius); background: color-mix(in oklab, var(--yg-g2) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sm-core) 55%, transparent), inset 0 0 14px -2px color-mix(in oklab, var(--yg-g2) 45%, transparent); }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"]::before, .yw-root.yw-root[data-skin="resonance"] .yw-seam[data-kind="box"]::after { display: none; }
 @keyframes yg-seam { from { opacity: .55; transform: scaleY(.7); } to { opacity: 1; transform: scaleY(1.2); } }
@@ -2419,3 +2439,23 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root .yw-card .yw-unhide { display: inline-block; margin-top: 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--sunk); color: var(--fg); font-size: 11.5px; font-weight: 500; padding: 3px 10px; cursor: pointer; }
 .yw-root .yw-card .yw-open + .yw-unhide { margin-left: 6px; }
 .yw-root .yw-hidden-opt:not([hidden]) { display: contents; }
+
+/* Scrollbars in the weave's own colours, on a desktop: a slim rounded thumb with no arrows or track. A phone keeps its own. */
+.yw-root { --yw-scroll: color-mix(in srgb, var(--muted) 34%, transparent); --yw-scroll-on: color-mix(in srgb, var(--muted) 62%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] { --yw-scroll: color-mix(in oklab, var(--yg-accent) 26%, transparent); --yw-scroll-on: color-mix(in oklab, var(--yg-accent) 55%, transparent); }
+.yw-root.yw-root[data-skin="resonance"] .yw-sorted { font-family: var(--yg-sans); font-size: 10.5px; color: var(--yg-ink-3); }
+.yw-root.yw-root[data-skin="resonance"] .yw-sorted.yw-all { color: var(--yg-accent); }
+@media (hover: hover) and (pointer: fine) {
+	@supports selector(::-webkit-scrollbar) {
+		.yw-root, .yw-root * { scrollbar-width: auto !important; scrollbar-color: auto !important; }
+		.yw-root ::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+		.yw-root ::-webkit-scrollbar-track, .yw-root ::-webkit-scrollbar-corner { background: transparent; }
+		.yw-root ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+		.yw-root ::-webkit-scrollbar-thumb { background: var(--yw-scroll); background-clip: padding-box; border: 4px solid transparent; border-radius: 999px; min-height: 36px; min-width: 36px; }
+		.yw-root ::-webkit-scrollbar-thumb:hover, .yw-root ::-webkit-scrollbar-thumb:active { background: var(--yw-scroll-on); background-clip: padding-box; border-width: 3px; }
+		.yw-root .yw-tray::-webkit-scrollbar { height: 10px; }
+	}
+	@supports not selector(::-webkit-scrollbar) {
+		.yw-root, .yw-root * { scrollbar-width: thin; scrollbar-color: var(--yw-scroll) transparent; }
+	}
+}

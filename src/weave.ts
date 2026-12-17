@@ -17,6 +17,8 @@ export interface WeaveUi {
 	/** How wide the scenes may grow on a wide window: about 900px ("narrow", the original), 1240px, or the
 	 * whole view. A phone-sized view is narrower than all of these, so it always uses the whole screen. */
 	width?: "narrow" | "medium" | "wide";
+	/** Keep the thread in the middle of the window when there are more lanes on one side than the other: the board moves sideways into its free margin, and no lane gets narrower. */
+	centerThread?: boolean;
 	/** Defaults for new weaves: comma-separated lane names. */
 	defLeft: string;
 	defThread: string;
@@ -79,7 +81,7 @@ export const WEAVE_SKINS: Array<{ id: string; name: string; sw: string[]; archiv
 	{ id: "margin", name: "Margin", sw: ["#fbfbfa", "#b3362b", "#1d1d1f", "#2c4f9e", "#cfcfcc"] },
 	{ id: "snap", name: "Snap", sw: ["#ebe8e0", "#f6e3c8", "#fffdf9", "#dde7d3", "#c2623a"] },
 	{ id: "quiet", name: "Quiet", sw: ["#f5f5f6", "#ffffff", "#74747e", "#dedee2", "#7c5bed"], archived: true },
-	{ id: "resonance", name: "Resonance", sw: ["#f9f8fb", "#ffffff", "#f4a9cf", "#b9a2f5", "#8a3fd6"] },
+	{ id: "resonance", name: "Resonance", sw: ["#f9f8fb", "#ffffff", "var(--yg-g1, #f4a9cf)", "var(--yg-g2, #b9a2f5)", "var(--yg-accent, #8a3fd6)"] }, // follows the chosen Resonance palette
 ];
 
 type Target =
@@ -296,6 +298,9 @@ export class Weave {
 	private raf = 0;
 	/** Watches notes that their row can stretch taller (see fillStretched). */
 	private fill: ResizeObserver | null = null;
+	private centreRo: ResizeObserver | null = null;
+	private sortedEl!: HTMLElement;
+	private midCol = 0;
 	private reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 	constructor(parent: HTMLElement, host: WeaveHost, model: WeaveModel) {
@@ -360,6 +365,7 @@ export class Weave {
 		else delete this.root.dataset.nums;
 		if (ui.width === "medium" || ui.width === "wide") this.root.dataset.width = ui.width;
 		else delete this.root.dataset.width;
+		this.centre();
 		if (ui.trayRows === "one") this.root.dataset.rows = "one";
 		else delete this.root.dataset.rows;
 		if (ui.form === "snap" && ui.skin === "resonance") this.root.dataset.form = ui.form;
@@ -401,6 +407,7 @@ export class Weave {
 		this.ac.abort();
 		if (this.found) clearTimeout(this.found.timer);
 		this.fill?.disconnect();
+		this.centreRo?.disconnect();
 		cancelAnimationFrame(this.raf);
 		if (this.press) clearTimeout(this.press.timer);
 		this.root.remove();
@@ -412,7 +419,9 @@ export class Weave {
 		const sig = { signal: this.ac.signal };
 		const bar = el("header", "bar", this.root);
 		const bt = el("div", "bar-title", bar);
-		const eyebrow = el("div", "eyebrow", bt, "Weave");
+		const eyeline = el("div", "eyeline", bt);
+		const eyebrow = el("div", "eyebrow", eyeline, "Weave");
+		this.sortedEl = el("span", "sorted", eyeline);
 		if (this.host.openSource) {
 			eyebrow.textContent = "Weave · open note";
 			eyebrow.addEventListener("click", () => this.host.openSource?.());
@@ -540,6 +549,16 @@ export class Weave {
 			this.host.saveUi();
 			this.restyle();
 		});
+		const cenLab = el("label", "", el("div", "opt-row", o));
+		const cenChk = el("input", "", cenLab);
+		cenChk.type = "checkbox";
+		cenChk.dataset.role = "center";
+		cenLab.append(" Keep the thread centred");
+		cenChk.addEventListener("change", () => {
+			ui.centerThread = cenChk.checked;
+			this.host.saveUi();
+			this.restyle();
+		});
 
 		el("h3", "", o, "Width");
 		const wid = el("div", "seg", el("div", "opt-row", o));
@@ -655,6 +674,8 @@ export class Weave {
 		if (chk) chk.checked = ui.looseDefaultMin;
 		const nums = this.root.querySelector<HTMLInputElement>('[data-role="nums"]');
 		if (nums) nums.checked = ui.showNumbers !== false;
+		const cen = this.root.querySelector<HTMLInputElement>('[data-role="center"]');
+		if (cen) cen.checked = !!ui.centerThread;
 	}
 
 	private renderLanes(): void {
@@ -933,6 +954,7 @@ export class Weave {
 		const mid = cols.findIndex((c) => c.side === "M");
 		board.className = K("board " + ui.density);
 		board.style.setProperty("--cols", cols.map((c) => (c.side === "M" ? "minmax(118px, 1.4fr)" : "minmax(84px, 1fr)")).join(" "));
+		this.midCol = mid;
 		this.trayScroll.clear();
 		this.trayBack = [];
 		for (const t of this.root.querySelectorAll<HTMLElement>(Q(".tray")))
@@ -1029,10 +1051,56 @@ export class Weave {
 			if (at) [t.scrollLeft, t.scrollTop] = at;
 		}
 		if (this.scroller.scrollTop !== scrollAt) this.scroller.scrollTop = scrollAt;
+		this.centre();
 
 		if (before) this.flip(before);
 		this.undoBtn.disabled = !this.undo.length;
 		this.syncHiddenOpt();
+		this.syncSorted();
+	}
+
+	/** "Sorted 34/52" beside the weave's name: how many of its notes have a place on a thread or in a lane.
+	 * Notes still in the basket or a loose strip are not sorted yet; a hidden note is done with, so it counts as sorted. */
+	private syncSorted(): void {
+		let all = 0, done = 0;
+		const tally = (items: WItem[], placed: boolean) => {
+			for (const it of items) {
+				all++;
+				if (placed || it.hidden) done++;
+			}
+		};
+		tally(this.state.basket, false);
+		for (const sc of this.state.scenes) {
+			tally(sc.loose, false);
+			for (const b of sc.beats) {
+				tally([b.item], true);
+				for (const side of Object.values(b.sides)) tally(side, true);
+			}
+		}
+		const s = this.sortedEl;
+		s.hidden = !all;
+		s.textContent = `Sorted ${done}/${all}`;
+		s.classList.toggle(K("all"), all > 0 && done === all);
+		s.title = `${done} of ${all} notes are on a thread or in a lane. Notes in the basket or a loose strip are not sorted yet; hidden notes count as sorted.`;
+	}
+
+	/** "Keep the thread centred": with more lanes on one side, the thread sits off to the other. The board moves
+	 * sideways, as far as its free margin allows, until the thread is in the middle of the window. Nothing gets
+	 * narrower, and on a full-width board (a phone) nothing moves. */
+	private centre(): void {
+		const { board, scroller } = this;
+		if (!this.host.ui.centerThread) return void (board.style.left = "");
+		this.centreRo ??= new ResizeObserver(() => this.centre());
+		this.centreRo.observe(scroller);
+		const midEl = board.querySelector(Q(".lanes"))?.children[this.midCol] as HTMLElement | undefined;
+		if (!midEl) return; // every scene folded: keep the place it had
+		const cur = parseFloat(board.style.left) || 0;
+		const s = scroller.getBoundingClientRect(), m = midEl.getBoundingClientRect(), cs = getComputedStyle(scroller);
+		const inner = scroller.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+		const room = Math.max(0, (inner - board.offsetWidth) / 2);
+		const want = s.left + scroller.clientLeft + scroller.clientWidth / 2 - (m.left + m.width / 2 - cur);
+		const to = Math.round(Math.max(-room, Math.min(room, want)));
+		if (to !== cur) board.style.left = to ? to + "px" : "";
 	}
 
 	/** In skins where a note stretches to the height of its row (Snap), a thread note beside taller side
@@ -1298,13 +1366,19 @@ export class Weave {
 	}
 	/** Where the line of light goes for a landing place: across a seam of the thread or a side lane, upright
 	 * between two loose notes, or as a soft outline around an empty place. Null when the place is not on the page. */
-	private seamBox(t: Target): { x: number; y: number; w: number; h: number; kind: "h" | "v" | "box" } | null {
+	private seamBox(t: Target): { x: number; y: number; w: number; h: number; kind: "h" | "v" | "box"; edge?: "start" | "end"; ra?: string[] } | null {
 		const d = this.drag as Drag;
 		const FREE = Q(".card:not(.is-carried)");
 		const box = (e: Element | null | undefined) => {
 			if (!e) return null;
 			const r = e.getBoundingClientRect();
 			return { x: r.left, y: r.top, w: r.width, h: r.height, kind: "box" as const };
+		};
+		// the outer edge of a note, with its corners, so the line can follow them
+		const edge = (e: HTMLElement, at: "start" | "end") => {
+			const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+			const ra = at === "start" ? [cs.borderTopLeftRadius, cs.borderTopRightRadius] : [cs.borderBottomLeftRadius, cs.borderBottomRightRadius];
+			return { x: r.left, y: at === "start" ? r.top : r.bottom - 3, w: r.width, h: 3, kind: "h" as const, edge: at, ra };
 		};
 		if (t.type === "basket" || t.type === "loose") {
 			const zone = t.type === "basket"
@@ -1333,10 +1407,20 @@ export class Weave {
 			const cards = Array.from(cell.querySelectorAll(FREE)).map((c) => c.getBoundingClientRect());
 			if (!cards.length) return box(cell);
 			const r = cell.getBoundingClientRect();
+			const els = Array.from(cell.querySelectorAll<HTMLElement>(FREE));
+			// a lane's first or last place is an outer edge unless the row beyond carries a note in the same lane
+			const filled = (row?: HTMLElement) => !!row?.querySelector(`[data-lane="${CSS.escape(t.lane)}"] ${FREE}`);
+			if (t.index <= 0 && !filled(rows[t.beat - 1])) return edge(els[0], "start");
+			if (t.index >= cards.length && !filled(rows[t.beat + 1])) return edge(els[els.length - 1], "end");
 			return { x: r.left, y: (t.index < cards.length ? cards[t.index].top : cards[cards.length - 1].bottom) - 1.5, w: r.width, h: 3, kind: "h" };
 		}
 		const i = t.type === "chain" ? Math.min(t.index, rows.length) : rows.length;
-		const m = (rows[Math.min(i, rows.length - 1)].querySelector(Q(".cell.mid")) as HTMLElement).getBoundingClientRect();
+		const cell = rows[Math.min(i, rows.length - 1)].querySelector(Q(".cell.mid")) as HTMLElement;
+		const m = cell.getBoundingClientRect();
+		// before the first note and after the last there is no seam between two notes: the line runs along the note's own edge
+		const own = Array.from(cell.querySelectorAll<HTMLElement>(FREE));
+		if (i <= 0 && own.length) return edge(own[0], "start");
+		if (i >= rows.length && own.length) return edge(own[own.length - 1], "end");
 		return { x: m.left, y: (i < rows.length ? m.top : m.bottom) - 1.5, w: m.width, h: 3, kind: "h" };
 	}
 	private placeSeam(): void {
@@ -1354,6 +1438,9 @@ export class Weave {
 		// it glides from one place to the next, but appears where it is needed rather than flying in
 		s.style.transition = was && !this.reduced ? "" : "none";
 		s.dataset.kind = b.kind;
+		s.dataset.edge = b.edge ?? "";
+		s.style.setProperty("--ea", b.ra?.[0] ?? "0px");
+		s.style.setProperty("--eb", b.ra?.[1] ?? "0px");
 		s.style.width = b.w + "px";
 		s.style.height = b.h + "px";
 		s.style.transform = `translate(${b.x - o.left}px,${b.y - o.top}px)`;
