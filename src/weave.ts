@@ -2,6 +2,7 @@
 // Plain DOM only (like Board), so it mounts both inside Obsidian and in the browser harness.
 
 import { WBeat, WItem, WScene, WeaveModel, allItems, newItem, newLane, newScene, removeItem } from "./weavemodel";
+import { contrastInk } from "./palette";
 
 export interface WeaveUi {
 	skin: string;
@@ -60,6 +61,8 @@ export interface WeaveHost {
 	 * `place` returns it for that link, in one write. Resolves to that weave, or null if no note was made.
 	 */
 	addNote?(place: (link: string) => WeaveModel): Promise<WeaveModel | null>;
+	/** Optional: the colour chosen for the board's + button ("" for the look's own). */
+	fabColor?: string;
 	ui: WeaveUi;
 	/** Remembered per weave: which scenes are folded and which loose strips are minimized. */
 	flags: Record<string, boolean>;
@@ -281,6 +284,7 @@ export class Weave {
 	private undoBtn!: HTMLButtonElement;
 	private eyeBtn!: HTMLButtonElement;
 	private fullBtn: HTMLButtonElement | null = null;
+	private fab: HTMLButtonElement | null = null;
 	private findBtn!: HTMLButtonElement;
 	/** The search field that opens over the top bar, and its list of results. */
 	private findBox: HTMLElement | null = null;
@@ -407,6 +411,15 @@ export class Weave {
 		b.setAttribute("aria-pressed", String(hidden));
 	}
 
+	/** The + takes the board's "+ button colour" when one is set, and the look's accent otherwise. */
+	applyFabColor(): void {
+		const b = this.fab;
+		if (!b) return;
+		const c = (this.host.fabColor || "").trim();
+		b.style.backgroundColor = c;
+		b.style.color = c ? contrastInk(c) : "";
+	}
+
 	/** Show the fullscreen button in step with the shared setting (it may be changed from the board). */
 	syncFull(): void {
 		const b = this.fullBtn;
@@ -452,13 +465,6 @@ export class Weave {
 		fb0.setAttribute("aria-label", "Find a note in this weave");
 		fb0.title = "Find a note";
 		fb0.addEventListener("click", () => this.openFind());
-		if (this.host.addNote) {
-			const add = el("button", "btn eye add-btn", bar);
-			add.append(plusIcon());
-			add.setAttribute("aria-label", "New note in the scene in view");
-			add.title = "New note";
-			add.addEventListener("click", () => void this.addNote());
-		}
 		const tools = el("div", "tools", bar);
 		const seg = el("div", "seg", tools);
 		for (const d of ["titles", "peek"] as const) {
@@ -511,6 +517,15 @@ export class Weave {
 		this.scroller = el("div", "scroller", wrap);
 		this.board = el("div", "board", this.scroller);
 		this.shelf = el("div", "shelf");
+		if (this.host.addNote) {
+			// the board's big floating +, in the corner of the scenes
+			const fab = (this.fab = el("button", "fab", wrap));
+			fab.classList.add("yarn-fab");
+			fab.append(plusIcon());
+			fab.setAttribute("aria-label", "New note in the scene in view");
+			fab.addEventListener("click", () => void this.addNote());
+			this.applyFabColor();
+		}
 		this.buildPanel(wrap);
 		this.syncEye();
 

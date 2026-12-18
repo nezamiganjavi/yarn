@@ -1149,6 +1149,9 @@ class WeaveView extends ItemView {
 					},
 			snip: (link, m) => this.snip(link, m),
 			addNote: (place) => this.addNote(place),
+			get fabColor() {
+				return p.settings.fabColor;
+			},
 			ui: p.settings.weave,
 			flags: (p.settings.weaveFlags[file.path] = p.settings.weaveFlags[file.path] ?? {}),
 			saveUi: () => {
@@ -1496,6 +1499,7 @@ class YarnSettingTab extends PluginSettingTab {
 			if (color) picker?.setValue(color);
 			await this.plugin.saveSettings();
 			this.plugin.forEachView((v) => v.board?.applyFabColor());
+			this.plugin.forEachWeave((v) => v.weave?.applyFabColor());
 		};
 		const paintPresets = () =>
 			swatches.querySelectorAll<HTMLElement>(".yarn-fab-preset").forEach((b) =>
