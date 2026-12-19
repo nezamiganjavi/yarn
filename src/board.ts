@@ -1,7 +1,7 @@
 // The card board itself. Plain DOM only, so it can be mounted both inside Obsidian
 // and in a browser test harness with a mock vault.
 
-import { buildPreview, isPlaceholderTitle, Preview } from "./preview";
+import { buildPreview, foldSearch, isPlaceholderTitle, Preview } from "./preview";
 import { SearchIndex } from "./searchindex";
 import { COLORS, WALLPAPERS, contrastInk, resolveColor, wallpaperById, wallpaperImageLink } from "./palette";
 
@@ -646,8 +646,8 @@ export class Board {
 	/** The notes matching the query, using whatever text the index has (titles for the rest). */
 	private matches(q: string): NoteRef[] {
 		const terms = q.split(/\s+/).filter(Boolean);
-		return this.all.filter((n) => {
-			const text = this.index.text(n) ?? n.title.toLowerCase();
+		const found = this.all.filter((n) => {
+			const text = this.index.text(n) ?? foldSearch(n.title);
 			return terms.every((term) => {
 				// "-word" / "-#tag" excludes notes that match.
 				const negate = term.length > 1 && term.startsWith("-");
@@ -663,10 +663,30 @@ export class Board {
 						const tag = g.toLowerCase();
 						return tag === want || tag.startsWith(want + "/");
 					});
-				} else hit = text.includes(t);
+				} else hit = text.includes(foldSearch(t));
 				return negate ? !hit : hit;
 			});
 		});
+		return this.rank(found, terms);
+	}
+
+	/**
+	 * Notes whose title is what was typed come first, then titles that start with it, contain it, or hold
+	 * every word of it; notes that match only in their text follow. Within each group the board's order stays.
+	 */
+	private rank(found: NoteRef[], terms: string[]): NoteRef[] {
+		const words = terms.filter((t) => !t.startsWith("-") && !t.startsWith("#") && !UNTAGGED.has(t)).map(foldSearch);
+		if (!words.length) return found;
+		const phrase = words.join(" ");
+		const tier = (n: NoteRef) => {
+			const t = foldSearch(n.title).replace(/\s+/g, " ").trim();
+			if (t === phrase) return 0;
+			if (t.startsWith(phrase)) return 1;
+			if (t.includes(phrase)) return 2;
+			return words.every((w) => t.includes(w)) ? 3 : 4;
+		};
+		const tiers = new Map(found.map((n) => [n, tier(n)]));
+		return found.slice().sort((a, b) => (tiers.get(a) as number) - (tiers.get(b) as number));
 	}
 
 	/** Returns true if the board was rebuilt. With an anchor, it re-centres on that note. */

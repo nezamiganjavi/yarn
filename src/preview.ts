@@ -102,7 +102,12 @@ export function buildPreview(md: string, title: string, maxLines = 10): Preview 
 
 /** Whole note (title and body, without properties and %%comments%%) as lowercase text, for searching. */
 export function searchTextOf(md: string, title: string): string {
-	return (title + "\n" + stripFrontmatter(md).replace(/%%[\s\S]*?%%/g, "")).toLowerCase();
+	return foldSearch(title + "\n" + stripFrontmatter(md).replace(/%%[\s\S]*?%%/g, ""));
+}
+
+/** Text as search compares it: lowercase and without accents, so "milad" finds "Milād" and "cafe" finds "café". */
+export function foldSearch(s: string): string {
+	return s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 }
 
 /** Obsidian-style default names ("Untitled", "Untitled 3") are hidden on cards, like a blank title. */
