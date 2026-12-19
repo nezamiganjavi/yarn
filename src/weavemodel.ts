@@ -383,3 +383,48 @@ export function uncutLinks(now: string, before: string, after: string, links: st
 		: now.replace(/\s*$/, "") + "\n\n" + add + "\n";
 	return replaceBlock(text, body);
 }
+
+// ---------- adding a link to the note ----------
+
+/**
+ * Add a link to a new note as a list item: at the end of the note, or, when `heading` is given, at the end of
+ * that heading's section (the heading is made at the end of the note if the note has none by that name).
+ * Headings inside code blocks, the weave block's scenes among them, do not count.
+ */
+export function addLink(text: string, link: string, heading = ""): string {
+	const item = `- [[${link}]]`;
+	const lines = text.split(/\r?\n/);
+	// put the item after line `at`, right under a list item or a heading, otherwise after a blank line
+	const after = (at: number) => {
+		const prev = lines[at] ?? "";
+		const tight = /^\s*[-*+]\s/.test(prev) || /^#{1,6}\s/.test(prev);
+		lines.splice(at + 1, 0, ...(tight ? [item] : ["", item]));
+		return lines.join("\n");
+	};
+	const lastFilled = (from: number, to: number) => {
+		for (let i = to - 1; i >= from; i--) if (lines[i].trim()) return i;
+		return -1;
+	};
+	const name = heading.trim().replace(/^#+\s*/, "");
+	if (name) {
+		let fence = false, at = -1, level = 0, end = lines.length;
+		for (let i = 0; i < lines.length; i++) {
+			if (/^\s*(```|~~~)/.test(lines[i])) fence = !fence;
+			if (fence) continue;
+			const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(lines[i]);
+			if (!h) continue;
+			if (at < 0 && h[2].toLowerCase() === name.toLowerCase()) (at = i), (level = h[1].length);
+			else if (at >= 0 && h[1].length <= level) {
+				end = i;
+				break;
+			}
+		}
+		if (at >= 0) return after(Math.max(at, lastFilled(at + 1, end)));
+		const body = text.replace(/\s*$/, "");
+		return (body ? body + "\n\n" : "") + `## ${name}\n${item}\n`;
+	}
+	const last = lastFilled(0, lines.length);
+	if (last < 0) return item + "\n";
+	lines.length = last + 1;
+	return after(last) + "\n";
+}

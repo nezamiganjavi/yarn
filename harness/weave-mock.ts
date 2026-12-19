@@ -2,7 +2,7 @@
 // seed / parse / reconcile / save path as in Obsidian. Not shipped in the plugin.
 import { Weave, WeaveHost, WeaveUi } from "../src/weave";
 import { attachFeel } from "../src/feel";
-import { cutLinks, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, uncutLinks, WItem, WeaveModel } from "../src/weavemodel";
+import { addLink, cutLinks, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, uncutLinks, WItem, WeaveModel } from "../src/weavemodel";
 
 const BODIES: Record<string, string> = {
 	"He arrives early": "Walks the block twice. Buys a newspaper he can't read.",
@@ -90,6 +90,16 @@ const host: WeaveHost = {
 			note = uncutLinks(note, before, after, [link], serializeWeave(back));
 			log("unsnipped " + link);
 		};
+	},
+	// like the plugin: an "Untitled" note, linked at the end of the note (or under ?heading=), the weave saved with it
+	addNote: async (place) => {
+		let name = "Untitled";
+		for (let i = 1; name in BODIES; i++) name = "Untitled " + i;
+		BODIES[name] = "";
+		const m = place(name);
+		note = replaceBlock(addLink(note, name, params.get("heading") ?? ""), serializeWeave(m));
+		log("new note " + name);
+		return m;
 	},
 	ui,
 	flags: { ...(params.get("bmin") ? { "basket:closed": true } : {}), ...(params.get("hide") ? { "sides:hidden": true } : {}) },

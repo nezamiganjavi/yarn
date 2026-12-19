@@ -2288,6 +2288,11 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 .yw-root .yw-seam { position: absolute; left: 0; top: 0; z-index: 49; pointer-events: none; opacity: 0; border-radius: 3px; background: var(--accent); transition: transform 170ms cubic-bezier(.2, .8, .2, 1), width 170ms cubic-bezier(.2, .8, .2, 1), height 170ms cubic-bezier(.2, .8, .2, 1), opacity 140ms ease; will-change: transform; }
 .yw-root .yw-seam.yw-on { opacity: 1; }
 .yw-root .yw-seam[data-kind="box"] { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent); border-radius: var(--radius); }
+/* at the top or bottom of the thread (or a lane) the line lies along the note's own edge and follows its rounded corners */
+.yw-root:not([data-skin="resonance"]) .yw-seam:is([data-edge="start"], [data-edge="end"]) { background: none; border-radius: 0; }
+.yw-root:not([data-skin="resonance"]) .yw-seam:is([data-edge="start"], [data-edge="end"])::after { content: ""; position: absolute; left: 0; right: 0; height: 18px; border: 0 solid var(--accent); }
+.yw-root:not([data-skin="resonance"]) .yw-seam[data-edge="start"]::after { top: 0; border-top-width: 3px; border-radius: var(--ea) var(--eb) 0 0; }
+.yw-root:not([data-skin="resonance"]) .yw-seam[data-edge="end"]::after { bottom: 0; border-bottom-width: 3px; border-radius: 0 0 var(--eb) var(--ea); }
 .yw-root.yw-is-seam .yw-loose.yw-is-target .yw-tray, .yw-root.yw-is-seam .yw-loose.yw-is-target .yw-loose-head { background: transparent; }
 .yw-root.yw-root[data-skin="resonance"] .yw-seam { background: none; box-shadow: none; border-radius: 0; --sm-core: oklch(from var(--yg-accent) calc(l + .06) calc(c + .04) h); }
 /* a hairline of light in the seam, tapering out at both ends, and a soft bloom breathing around it */
@@ -2459,3 +2464,27 @@ body.yarn-chrome-hidden .yarn-root.yg.is-wide .yarn-scroller { padding-top: calc
 		.yw-root, .yw-root * { scrollbar-width: thin; scrollbar-color: var(--yw-scroll) transparent; }
 	}
 }
+
+/* ---------- weave: the board's floating + (a new note in the scene in view) ---------- */
+.yw-root .yw-wrap { position: relative; }
+.yw-root .yw-fab {
+	position: absolute; right: 18px; bottom: calc(20px + var(--yw-inset) + env(safe-area-inset-bottom, 0px)); z-index: 6;
+	display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; padding: 0; border: none; border-radius: 18px;
+	background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 6px rgba(0, 0, 0, .2), 0 8px 20px rgba(0, 0, 0, .18);
+	cursor: pointer; -webkit-tap-highlight-color: transparent; transition: bottom 150ms ease, transform 120ms ease, box-shadow 120ms ease, opacity 160ms ease;
+}
+.yw-root:has(> .yw-shelf.yw-bottom) .yw-fab { bottom: 20px; }
+.yw-root .yw-fab:active { transform: scale(.94); }
+/* out of the way while Options is open or a note is being carried */
+.yw-root .yw-wrap:has(> .yw-panel:not([hidden])) > .yw-fab, .yw-root.yw-is-dragging .yw-fab { opacity: 0; pointer-events: none; transform: scale(.9); }
+.yw-root.yw-root[data-skin="resonance"] .yw-fab {
+	isolation: isolate; overflow: hidden; width: 56px; height: 56px; border-radius: 50%; background-color: var(--yg-surface); color: var(--yg-accent);
+	box-shadow: -3px -3px 9px var(--yg-hi), 0 0 0 1px var(--yg-edge), 0 1px 2px var(--yg-contact), -8px 10px 26px -6px color-mix(in oklab, var(--yg-g1) 75%, transparent), 8px 12px 28px -6px color-mix(in oklab, var(--yg-g2) 75%, transparent);
+	transition: bottom 150ms ease, transform 420ms var(--yg-snap), box-shadow 320ms ease, opacity 220ms ease;
+}
+.yw-root.yw-root[data-skin="resonance"] .yw-fab svg { width: 24px; height: 24px; stroke-width: 2.1; transition: transform 520ms var(--yg-snap); }
+@media (hover: hover) {
+	.yw-root.yw-root[data-skin="resonance"] .yw-fab:hover { transform: translateY(-3px); box-shadow: -3px -3px 9px var(--yg-hi), 0 0 0 1px var(--yg-edge), 0 1px 2px var(--yg-contact), -12px 16px 38px -6px var(--yg-g1), 12px 18px 40px -6px var(--yg-g2); }
+	.yw-root.yw-root[data-skin="resonance"] .yw-fab:hover svg { transform: rotate(90deg); }
+}
+.yw-root.yw-root[data-skin="resonance"] .yw-fab:active { transform: translateY(1px) scale(.96); box-shadow: var(--yg-well), 0 0 0 1px var(--yg-edge); background-color: var(--yg-ground); }

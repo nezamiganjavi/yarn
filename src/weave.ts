@@ -1,7 +1,8 @@
 // The weave board: scenes, each with a thread of beats, side lanes and a loose strip.
 // Plain DOM only (like Board), so it mounts both inside Obsidian and in the browser harness.
 
-import { WBeat, WItem, WScene, WeaveModel, allItems, newLane, newScene, removeItem } from "./weavemodel";
+import { WBeat, WItem, WScene, WeaveModel, allItems, newItem, newLane, newScene, removeItem } from "./weavemodel";
+import { contrastInk } from "./palette";
 
 export interface WeaveUi {
 	skin: string;
@@ -28,6 +29,8 @@ export interface WeaveUi {
 	/** How a carried note shows where it will land: a line of light at the place while everything holds
 	 * still ("seam"), or the notes rearranging under it as it moves ("live", the default). */
 	carry?: "seam" | "live";
+	/** Where the + button links its new notes in the weave's note: under this heading (made if missing), or at the very end when empty. */
+	addHeading?: string;
 }
 
 export interface WeaveHost {
@@ -53,6 +56,13 @@ export interface WeaveHost {
 	 * back and saves the weave as the model it is given (for Undo), or null if nothing could be done.
 	 */
 	snip?(link: string, model: WeaveModel): Promise<((model: WeaveModel) => Promise<void>) | null>;
+	/**
+	 * Optional: make a new note the way the app makes one, link it in the weave's note, and save the weave as
+	 * `place` returns it for that link, in one write. Resolves to that weave, or null if no note was made.
+	 */
+	addNote?(place: (link: string) => WeaveModel): Promise<WeaveModel | null>;
+	/** Optional: the colour chosen for the board's + button ("" for the look's own). */
+	fabColor?: string;
 	ui: WeaveUi;
 	/** Remembered per weave: which scenes are folded and which loose strips are minimized. */
 	flags: Record<string, boolean>;
@@ -221,6 +231,18 @@ interface Place {
 	hidden: boolean;
 }
 
+/** A plus (Lucide's plus), drawn like the eye. */
+function plusIcon(): SVGSVGElement {
+	const svg = document.createElementNS(SVG, "svg");
+	for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+	for (const d of ["M12 5v14", "M5 12h14"]) {
+		const p = document.createElementNS(SVG, "path");
+		p.setAttribute("d", d);
+		svg.appendChild(p);
+	}
+	return svg;
+}
+
 /** Lucide's maximize-2 / minimize-2 (the board's fullscreen icons), drawn like the eye. */
 function fullIcon(on: boolean): SVGSVGElement {
 	const svg = document.createElementNS(SVG, "svg");
@@ -262,6 +284,7 @@ export class Weave {
 	private undoBtn!: HTMLButtonElement;
 	private eyeBtn!: HTMLButtonElement;
 	private fullBtn: HTMLButtonElement | null = null;
+	private fab: HTMLButtonElement | null = null;
 	private findBtn!: HTMLButtonElement;
 	/** The search field that opens over the top bar, and its list of results. */
 	private findBox: HTMLElement | null = null;
@@ -388,6 +411,15 @@ export class Weave {
 		b.setAttribute("aria-pressed", String(hidden));
 	}
 
+	/** The + takes the board's "+ button colour" when one is set, and the look's accent otherwise. */
+	applyFabColor(): void {
+		const b = this.fab;
+		if (!b) return;
+		const c = (this.host.fabColor || "").trim();
+		b.style.backgroundColor = c;
+		b.style.color = c ? contrastInk(c) : "";
+	}
+
 	/** Show the fullscreen button in step with the shared setting (it may be changed from the board). */
 	syncFull(): void {
 		const b = this.fullBtn;
@@ -485,6 +517,15 @@ export class Weave {
 		this.scroller = el("div", "scroller", wrap);
 		this.board = el("div", "board", this.scroller);
 		this.shelf = el("div", "shelf");
+		if (this.host.addNote) {
+			// the board's big floating +, in the corner of the scenes
+			const fab = (this.fab = el("button", "fab", wrap));
+			fab.classList.add("yarn-fab");
+			fab.append(plusIcon());
+			fab.setAttribute("aria-label", "New note in the scene in view");
+			fab.addEventListener("click", () => void this.addNote());
+			this.applyFabColor();
+		}
 		this.buildPanel(wrap);
 		this.syncEye();
 
@@ -831,6 +872,47 @@ export class Weave {
 		this.undoBtn.disabled = false;
 		const name = this.nameOf(it.link);
 		this.toast(`Snipped “${name}”. The note itself is kept`);
+	}
+
+	// ---------- new note ----------
+
+	/** The scene the reader is on: the one across the upper third of the view, else the one most in view. Null when no scene shows. */
+	private sceneInView(): WScene | null {
+		const v = this.scroller.getBoundingClientRect(), mark = v.top + v.height / 3;
+		let best: WScene | null = null, most = 0;
+		for (const e of Array.from(this.board.querySelectorAll<HTMLElement>(`${Q(".scene")}[data-si]`))) {
+			const sc = this.state.scenes[Number(e.dataset.si)];
+			if (!sc) continue;
+			const r = e.getBoundingClientRect();
+			if (r.top <= mark && r.bottom > mark) return sc;
+			const seen = Math.min(r.bottom, v.bottom) - Math.max(r.top, v.top);
+			if (seen > most) (most = seen), (best = sc);
+		}
+		return best;
+	}
+
+	/** A new note, made as the app makes new notes, linked in the weave's note and put loose in the scene in view (in the basket when there is none). */
+	private async addNote(): Promise<void> {
+		if (!this.host.addNote || this.busy) return;
+		const id = this.sceneInView()?.id;
+		let name = "";
+		const made = await this.host
+			.addNote((link) => {
+				const m = clone(this.state), sc = m.scenes.find((x) => x.id === id);
+				(sc ? sc.loose : m.basket).push(newItem(link));
+				name = sc?.name ?? "";
+				return m;
+			})
+			.catch(() => null);
+		if (!made) return this.toast("Couldn't make a new note");
+		// where it went is open, so it is there to see on coming back
+		const sc = made.scenes.find((x) => x.id === id);
+		if (sc && this.flag("min", sc)) this.host.flags["min:" + sc.name] = false;
+		if (!sc) this.host.flags[BASKET_MIN] = false;
+		this.host.saveUi();
+		this.state = made;
+		this.redraw();
+		this.toast(name ? `New note added to “${name}”` : "New note added to the basket");
 	}
 
 	// ---------- render ----------

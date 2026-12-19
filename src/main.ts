@@ -29,7 +29,7 @@ import { FAB_PRESETS } from "./palette";
 import { buildPreview, isPlaceholderTitle } from "./preview";
 import { WEAVE_SKINS, Weave, WeaveHost, WeaveUi, liveSkin } from "./weave";
 import { attachFeel, openFrom } from "./feel";
-import { WeaveModel, allItems, cutLinks, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, uncutLinks } from "./weavemodel";
+import { WeaveModel, addLink, allItems, cutLinks, extractLinks, findBlock, parseWeave, reconcile, replaceBlock, seedWeave, serializeWeave, uncutLinks } from "./weavemodel";
 
 export const VIEW_TYPE = "yarn-view";
 export const WEAVE_VIEW = "yarn-weave";
@@ -773,10 +773,9 @@ export default class YarnPlugin extends Plugin {
 		return dest && IMAGE_EXT.has(dest.extension.toLowerCase()) ? this.app.vault.getResourcePath(dest) : null;
 	}
 
-	/** A free "Untitled" path where Obsidian would put a new note. */
-	private untitledPath(): { parent: TFolder; path: string } {
-		const active = this.app.workspace.getActiveFile();
-		const parent = this.app.fileManager.getNewFileParent(active?.path ?? "");
+	/** A free "Untitled" path where Obsidian would put a new note (made from `source`, or from the open note). */
+	untitledPath(source?: string): { parent: TFolder; path: string } {
+		const parent = this.app.fileManager.getNewFileParent(source ?? this.app.workspace.getActiveFile()?.path ?? "");
 		const dir = parent.isRoot() ? "" : parent.path + "/";
 		let path = normalizePath(`${dir}Untitled.md`);
 		for (let i = 1; this.app.vault.getAbstractFileByPath(path); i++) path = normalizePath(`${dir}Untitled ${i}.md`);
@@ -1149,6 +1148,10 @@ class WeaveView extends ItemView {
 						menu.showAtMouseEvent(e);
 					},
 			snip: (link, m) => this.snip(link, m),
+			addNote: (place) => this.addNote(place),
+			get fabColor() {
+				return p.settings.fabColor;
+			},
 			ui: p.settings.weave,
 			flags: (p.settings.weaveFlags[file.path] = p.settings.weaveFlags[file.path] ?? {}),
 			saveUi: () => {
@@ -1216,6 +1219,35 @@ class WeaveView extends ItemView {
 			await this.app.vault.process(file, (now) => uncutLinks(now, before, after, [link], back));
 			this.lastBody = back;
 		};
+	}
+
+	/**
+	 * The weave's + button: a new note where Obsidian puts new notes made from this one (Templater's folder
+	 * templates apply as they do to any new note), its link added to this note and the weave saved with it in
+	 * one write, then the note opened to write in.
+	 */
+	private async addNote(place: (link: string) => WeaveModel): Promise<WeaveModel | null> {
+		const file = this.file;
+		if (!file) return null;
+		// this write carries the whole arrangement, so a save still waiting would only repeat it
+		window.clearTimeout(this.saveTimer);
+		this.pendingModel = null;
+		const made = await this.app.vault.create(this.plugin.untitledPath(file.path).path, "");
+		let model: WeaveModel | null = null;
+		await this.app.vault.process(file, (text) => {
+			const link = this.app.metadataCache.fileToLinktext(made, file.path, true);
+			model = place(link);
+			const body = serializeWeave(model);
+			this.lastBody = body;
+			return replaceBlock(addLink(text, link, this.plugin.settings.weave.addHeading ?? ""), body);
+		});
+		// opened once the weave has taken the new arrangement (on a phone the note takes the weave's place)
+		window.setTimeout(async () => {
+			const leaf = this.app.workspace.getLeaf(!Platform.isMobile);
+			await leaf.openFile(made, { active: true, state: { mode: "source" } });
+			if (leaf.view instanceof MarkdownView) leaf.view.editor.focus();
+		}, 0);
+		return model;
 	}
 
 	/** The note was modified: by us (ignored), or by the user or a sync (links may have come or gone). */
@@ -1467,6 +1499,7 @@ class YarnSettingTab extends PluginSettingTab {
 			if (color) picker?.setValue(color);
 			await this.plugin.saveSettings();
 			this.plugin.forEachView((v) => v.board?.applyFabColor());
+			this.plugin.forEachWeave((v) => v.weave?.applyFabColor());
 		};
 		const paintPresets = () =>
 			swatches.querySelectorAll<HTMLElement>(".yarn-fab-preset").forEach((b) =>
@@ -1560,6 +1593,10 @@ class YarnSettingTab extends PluginSettingTab {
 			.setName("Default lanes right of the thread")
 			.setDesc("For new weaves. Comma separated; leave empty for none.")
 			.addText((t) => t.setValue(w.defRight).onChange(async (v) => ((w.defRight = v), await saveWeave())));
+		new Setting(containerEl)
+			.setName("Heading for new notes")
+			.setDesc("The + button in a weave makes a new note, puts it loose in the scene you are on and links it at the end of the weave's note. Name a heading, such as “Weave Seams”, to gather those links under it instead; it is added at the end of the note when the note has none.")
+			.addText((t) => t.setPlaceholder("End of the note").setValue(w.addHeading ?? "").onChange(async (v) => ((w.addHeading = v), await this.plugin.saveSettings())));
 		new Setting(containerEl)
 			.setName("Pin the basket")
 			.setDesc("Keeps the basket in view at the top or bottom of a weave while the scenes scroll.")
