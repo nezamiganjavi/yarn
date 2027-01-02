@@ -211,8 +211,10 @@ export default class YarnPlugin extends Plugin {
 	lastTimings: SearchTiming[] = [];
 	/** The small window that stays on top of other apps. Null on phones and tablets. */
 	floating: FloatWindow | null = null;
+	turnedOn: Set<string> | null = null;
 
 	async onload(): Promise<void> {
+		if (this.app.workspace.layoutReady) this.turnedOn = new Set();
 		this.settings = this.settingsFrom(await this.loadData());
 		const height = this.rise;
 		this.rise = height; // from now on this device's own, whatever another one saves

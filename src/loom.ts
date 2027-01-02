@@ -209,13 +209,27 @@ export class Loom {
 		if (this.theme?.open && this.host.coverDue) this.showCover(line, this.host.mode);
 		else {
 			this.setMode(this.host.mode);
-			if (line > 0) window.requestAnimationFrame(() => this.page.goTo(line, this.mode === "full"));
+			if (line > 0) this.ready(() => this.page.goTo(line, this.mode === "full"));
 		}
 		this.draw();
 		this.ask();
 		window.setTimeout(() => this.root.addClass("is-ready"), 400);
 	}
-	/** The first time each day a story with a look of its own shows its front page, and a button that leads on to where the writer left off. */
+	/**
+	 * Once the page has its looks: when the plugin is turned on (or updated), Obsidian brings its styles a moment after the page.
+	 * Until then the page is as tall as its text, so it can't be scrolled and every line counts as being in sight.
+	 */
+	private ready(run: () => void, left = 300): void {
+		window.requestAnimationFrame(() => {
+			if (this.stop.signal.aborted) return;
+			if (left && getComputedStyle(this.page.view.scrollDOM).overflowX !== "hidden") return this.ready(run, left - 1);
+			if (left === 300) return run();
+			// (everything had another size until now)
+			this.page.view.requestMeasure();
+			window.requestAnimationFrame(() => !this.stop.signal.aborted && run());
+		});
+	}
+	/** The first time each day, and when the plugin was turned on, a story with a look of its own shows its front page, and a button that leads on to where the writer left off. */
 	private showCover(line: number, mode: LoomMode): void {
 		const cover: Cover = { el: null, line, mode, seen: false };
 		this.cover = cover;
@@ -223,7 +237,7 @@ export class Loom {
 		this.page.front(line);
 		cover.line = this.page.doc.lineAt(this.page.view.state.selection.main.head).number - 1; // (a line that can be written in)
 		if (this.root.clientWidth) this.host.covered();
-		window.requestAnimationFrame(() => {
+		this.ready(() => {
 			if (this.cover !== cover) return;
 			cover.seen = true;
 			this.page.view.scrollDOM.scrollTop = 0;

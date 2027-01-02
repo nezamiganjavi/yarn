@@ -29,6 +29,8 @@ const today = () => {
 export interface LoomPlugin extends VaultNotes {
 	app: App;
 	settings: { loom: Partial<LoomLook>; hideChrome: boolean };
+	/** The stories that have shown their front page since the plugin was turned on or updated by hand; null when it started with Obsidian. */
+	turnedOn: Set<string> | null;
 	saveSettings(): Promise<void>;
 	themeScope(el: HTMLElement | null | undefined): void;
 	updateChrome(): void;
@@ -158,10 +160,11 @@ export class LoomView extends TextFileView {
 				app.saveLocalStorage(SPOTS, all);
 			},
 			get coverDue() {
-				return !!view.file && local<string>(app, COVERS)[view.file.path] !== today();
+				return !!view.file && (!!plugin.turnedOn && !plugin.turnedOn.has(view.file.path) || local<string>(app, COVERS)[view.file.path] !== today());
 			},
 			covered: () => {
 				if (!view.file) return;
+				plugin.turnedOn?.add(view.file.path);
 				const all = local<string>(app, COVERS);
 				for (const p of Object.keys(all)) if (all[p] !== today()) delete all[p];
 				app.saveLocalStorage(COVERS, { ...all, [view.file.path]: today() });
