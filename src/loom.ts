@@ -837,7 +837,7 @@ export class Loom {
 	private spots(): Map<string, Spot> {
 		if (this.mode === "full" && !this.hasMini) return this.page.places();
 		const out = new Map<string, Spot>(), r = this.root.getBoundingClientRect();
-		for (const el of Array.from((this.hasMini ? this.mini : this.cards).querySelectorAll<HTMLElement>("[data-at]"))) {
+		for (const el of Array.from((this.hasMini ? this.mini : this.cards).querySelectorAll<HTMLElement>("[data-at]:not(.lm-smear)"))) {
 			const b = el.getBoundingClientRect();
 			if (b.bottom < r.top || !b.width) continue;
 			if (b.top > r.bottom) break;
