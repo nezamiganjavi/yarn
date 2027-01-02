@@ -1,10 +1,12 @@
 // Where a Loom meets Obsidian: the tab it is shown in, how it is saved, bringing in a Word document and writing one.
-import { App, Menu, Modal, Modifier, Notice, Platform, Scope, Setting, TFile, TFolder, TextFileView, WorkspaceLeaf, normalizePath, setIcon } from "obsidian";
+import { App, Component, Keymap, MarkdownRenderer, Menu, Modal, Modifier, Notice, Platform, Scope, Setting, TFile, TFolder, TextFileView, WorkspaceLeaf, normalizePath, parseLinktext, resolveSubpath, setIcon } from "obsidian";
 import { LOOM_LOOK, Loom, LoomLook, LoomMode, MenuItem } from "./loom";
 import { Cut, Source, hasGaps, readDocx, readHtml, readPlain, spacedOut, toLoom, writeDocx } from "./docx";
 import { countWords, readLines } from "./loommodel";
 import { remote } from "./nativewindow";
 import { PAINTINGS } from "./pictures";
+import { NotePicker, VaultNotes } from "./pickers";
+import { bodyOf, nameIn, notesIn, spellOut, startOf } from "./loomlinks";
 
 export const LOOM_VIEW = "yarn-loom";
 /** A finished cloth with a curled top and a fringe, drawn for this plugin. */
@@ -24,7 +26,7 @@ const today = () => {
 	return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join("-");
 };
 
-export interface LoomPlugin {
+export interface LoomPlugin extends VaultNotes {
 	app: App;
 	settings: { loom: Partial<LoomLook>; hideChrome: boolean };
 	saveSettings(): Promise<void>;
@@ -181,6 +183,13 @@ export class LoomView extends TextFileView {
 			asks: !!file && !local<number>(app, ASKED)[file.path],
 			asked: () => view.file && app.saveLocalStorage(ASKED, { ...local<number>(app, ASKED), [view.file.path]: 1 }),
 			exportWord: () => void this.exportWord(),
+			pickNote: async () => {
+				if (!file) return null;
+				const f = await new NotePicker(app, plugin, file, () => false, "Find a note to show in this comment").pick();
+				return f && app.metadataCache.fileToLinktext(f, file.path, true);
+			},
+			showNote: (el, link) => this.showNote(el, link),
+			openLink: (link, e) => this.openLink(link, e),
 			spellcheck: !!(app.vault as unknown as { getConfig?(k: string): unknown }).getConfig?.("spellcheck"),
 			get chromeHidden() {
 				return plugin.settings.hideChrome;
@@ -238,6 +247,65 @@ export class LoomView extends TextFileView {
 		menu.showAtMouseEvent(e);
 	}
 
+	private openLink(link: string, e: MouseEvent, from = this.file?.path ?? ""): void {
+		// (the story stays open where it is)
+		void this.app.workspace.openLinkText(link, from, Keymap.isModEvent(e) || "tab");
+	}
+	/** The note a link leads to, and what the link means of it: all, or the part under a heading. */
+	private async linked(link: string): Promise<{ file: TFile; text: string } | null> {
+		const { path, subpath } = parseLinktext(link), { app } = this, file = app.metadataCache.getFirstLinkpathDest(path, this.file?.path ?? "");
+		if (!file || file.extension !== "md") return null;
+		const text = await app.vault.cachedRead(file), cache = subpath && app.metadataCache.getFileCache(file), part = cache && resolveSubpath(cache, subpath);
+		return { file, text: part ? text.slice(part.start.offset, part.end?.offset) : text };
+	}
+	/** A note in a comment. It is only shown there: what it says is read anew whenever it changes, and written in the note itself. */
+	private showNote(el: HTMLElement, link: string): () => void {
+		const { app } = this, life = new Component(), MOST = 6000;
+		const title = el.createEl("a", { cls: "lm-note-name", attr: { "aria-label": "Open the note" } }), body = el.createDiv({ cls: "lm-note-text markdown-rendered" });
+		setIcon(title.createSpan({ cls: "lm-ic" }), "file-text");
+		title.createSpan({ text: nameIn(link) });
+		title.addEventListener("click", (e) => this.openLink(link, e));
+		let path = "", was: string | null = null, inner: Component | null = null, turn = 0;
+		const draw = async () => {
+			const mine = ++turn, got = await this.linked(link);
+			if (mine !== turn) return;
+			path = got?.file.path ?? "";
+			el.toggleClass("is-none", !got);
+			const all = !got ? "There is no note by this name." : got.file === this.file ? "This is the story itself." : bodyOf(got.text) || "Nothing written yet.";
+			if (all === was) return;
+			was = all;
+			const fresh = createDiv(), text = startOf(all, MOST), next = life.addChild(new Component());
+			if (got) await MarkdownRenderer.render(app, text, fresh, path, next);
+			else fresh.setText(text);
+			if (mine !== turn) return life.removeChild(next);
+			if (text.length < all.length) fresh.createEl("p", { cls: "lm-note-more", text: "The rest is in the note." });
+			if (inner) life.removeChild(inner);
+			inner = next;
+			body.replaceChildren(...Array.from(fresh.childNodes));
+		};
+		body.addEventListener("click", (e) => {
+			const a = (e.target as HTMLElement).closest<HTMLElement>("a.internal-link");
+			if (!a) return;
+			e.preventDefault();
+			this.openLink(a.dataset.href ?? a.getAttribute("href") ?? "", e, path);
+		});
+		life.load();
+		life.registerEvent(app.metadataCache.on("changed", (f) => void (f.path === path && draw())));
+		// (a note that gets this name, or loses it)
+		for (const on of [app.vault.on("create", () => void (!path && draw())), app.vault.on("delete", (f) => void (f.path === path && draw())), app.vault.on("rename", (_, old) => void ((!path || old === path) && draw()))]) life.registerEvent(on);
+		void draw();
+		return () => (turn++, life.unload());
+	}
+	/** The story as somebody reads it who doesn't have the vault. */
+	private async spelledOut(text: string): Promise<string> {
+		const notes = new Map<string, string>();
+		for (const link of notesIn(text)) {
+			const got = await this.linked(link);
+			if (got && got.file !== this.file) notes.set(link, got.text);
+		}
+		return spellOut(text, notes);
+	}
+
 	/** The story as a Word document, wherever the writer wants it. */
 	async exportWord(): Promise<void> {
 		const { file, loom, app } = this;
@@ -247,7 +315,7 @@ export class LoomView extends TextFileView {
 		const name = file.basename.replace(/[\\/:*?"<>|]/g, "-");
 		try {
 			// Word measures a line by the height of its letters, which is about 1.3 times their size
-			const data = await writeDocx(text, file.basename, { font: look.font || "Georgia", size: 12, leading: Math.max(1, look.leading / 1.3), indent: look.indent * 1.5 || 0 });
+			const data = await writeDocx(await this.spelledOut(text), file.basename, { font: look.font || "Georgia", size: 12, leading: Math.max(1, look.leading / 1.3), indent: look.indent * 1.5 || 0 });
 			const r = remote() as unknown as { dialog?: { showSaveDialog(o: object): Promise<{ canceled: boolean; filePath?: string }> }; shell?: { openPath(p: string): Promise<string> } } | null;
 			const fs = (window as unknown as { require?: (id: string) => unknown }).require?.("fs") as { promises: { writeFile(p: string, d: Uint8Array): Promise<void> } } | undefined;
 			if (Platform.isDesktopApp && r?.dialog && fs) {

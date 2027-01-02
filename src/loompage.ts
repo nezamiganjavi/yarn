@@ -5,6 +5,7 @@ import { Annotation, ChangeSpec, EditorSelection, EditorState, Extension, Prec, 
 import { Decoration, DecorationSet, EditorView, PluginValue, ViewPlugin, ViewUpdate, WidgetType, keymap } from "@codemirror/view";
 import { standardKeymap, history, historyKeymap, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { B, COMMENT, I, Inline, Run, U, commentOf, escapeStart, plainText, readInline, shownAt, sourceAt, toMarkdown, toRuns } from "./loominline";
+import { bitsOf, noteOf } from "./loomlinks";
 import { levelAfter, nestOf, resize } from "./loomnest";
 import { ASIDE, LineEdit, LoomScene, Move, Story, addNote, headingOf, isOrnament, joinNote, linesOf, markOf, moveNote, noteAt, readStory, setTitle, splitAt, toChanges } from "./loommodel";
 import { Thread, numbersIn, paint, readComment, readThreads, renumber, stamp, takeMarks, threadLines } from "./loomcomments";
@@ -21,6 +22,11 @@ export interface PageHost {
 	menu(e: MouseEvent, at: At | null, where: "text" | "title"): void;
 	icon(el: HTMLElement, name: string): void;
 	say(text: string, undo?: boolean): void;
+	/** Lets the writer pick a note of the vault, and gives what to write in a link to it. */
+	pickNote(): Promise<string | null>;
+	/** Shows a note in a comment for as long as it isn't told to stop. */
+	showNote(el: HTMLElement, link: string): () => void;
+	openLink(link: string, e: MouseEvent): void;
 	/** Which comments stand beside the page. */
 	comments(): CommentsShown;
 	/** The cards of the scene stand left of the page, so it doesn't step aside there. */
@@ -1049,6 +1055,14 @@ class Margins implements PluginValue {
 	/** What is being written in a comment, and the comment that is open where there is no room for all. */
 	private writing: { id: number; el: HTMLElement; end(keep: boolean, back: boolean): void } | null = null;
 	private opened = 0;
+	/** What the notes shown in comments are kept up to date with, by comment. */
+	private shows = new Map<number, (() => void)[]>();
+	/** A note grows once it has been read, and the comments under it make room. */
+	private grows = new ResizeObserver(() => this.measure());
+	private unshow(id: number): void {
+		this.shows.get(id)?.forEach((stop) => stop());
+		this.shows.delete(id);
+	}
 	private stop = new AbortController();
 	private scrolling = 0;
 
@@ -1074,6 +1088,8 @@ class Margins implements PluginValue {
 		this.knife = this.button(this.over, "lm-knife", SCALPEL, "Surgery", () => this.host.surgery(this.knifeOn));
 		const sig = { signal: this.stop.signal };
 		s.addEventListener("mousemove", (e) => {
+			// (over a comment nobody is between two notes)
+			if ((e.target as HTMLElement).closest(".lm-say:not(.is-dot)")) return this.hover && ((this.hover = null), this.measure());
 			const y = e.clientY - s.getBoundingClientRect().top + s.scrollTop;
 			this.hover = { y };
 			this.measure();
@@ -1101,6 +1117,8 @@ class Margins implements PluginValue {
 		if (this.editing) this.editing.el.blur();
 	}
 	destroy(): void {
+		this.grows.disconnect();
+		[...this.shows.keys()].forEach((id) => this.unshow(id));
 		this.stop.abort();
 		this.drag?.ghost.remove();
 		cancelAnimationFrame(this.scrolling);
@@ -1198,7 +1216,7 @@ class Margins implements PluginValue {
 			const el = this.tabs.get(t.key), w = el?.offsetWidth || Math.min(300, 40 + 10 * t.title.length);
 			return { left: shot.left - w, right: shot.left, top: t.top, bottom: t.top + (el?.offsetHeight || 34) };
 		});
-		const says: Area[] = shot.says.map((s) => ({ left: right, right: width, top: s.top, bottom: s.top + (this.says.get(s.id)?.offsetHeight ?? 90) }));
+		const says: Area[] = shot.says.map((s) => ({ left: right, right: width, top: s.top, bottom: s.top + (this.highOf(s.id) ?? 90) }));
 		// where the others lie (with one scene alone, only its own count: the rest has no height)
 		const lain = new Map<string, { smear: Smear; y: number }>();
 		this.laid.forEach((m, k) => (lone < 0 || k.startsWith(lone + ":")) && lain.set(k, { smear: m.smear, y: at(m.pos) + m.dy }));
@@ -1290,8 +1308,10 @@ class Margins implements PluginValue {
 			if (top !== null) shot.says.push({ id: 0, top, want: top, thread: null, lit: true });
 		}
 		// each beside its words, and where they are close together, the one looked at first and the others around it
-		const list = shot.says.sort((x, y) => x.want - y.want), high = (s: Say) => (this.says.get(s.id)?.offsetHeight ?? 64) + 8;
-		const from = Math.max(0, list.findIndex((s) => s.lit));
+		const list = shot.says.sort((x, y) => x.want - y.want), high = (s: Say) => (this.highOf(s.id) ?? 64) + 8;
+		// (pointing at one doesn't move it away from under the pointer)
+		if (![...this.says.values()].some((el) => el.matches(":hover"))) this.first = list.find((s) => s.lit)?.id ?? -1;
+		const from = Math.max(0, list.findIndex((s) => s.id === this.first));
 		for (let i = from + 1; i < list.length; i++) list[i].top = Math.max(list[i].want, list[i - 1].top + high(list[i - 1]));
 		for (let i = from - 1; i >= 0; i--) list[i].top = Math.min(list[i].want, list[i + 1].top - high(list[i]));
 	}
@@ -1417,7 +1437,7 @@ class Margins implements PluginValue {
 			el.toggleClass("is-on", y !== null && !p && !crowded);
 			if (y === null) continue;
 			// beside a comment there is only room on the paper
-			const taken = shot.beside && shot.says.some((s) => y > s.top - 22 && y < s.top + (this.says.get(s.id)?.offsetHeight ?? 64) + 22), inside = shot.narrow || taken;
+			const taken = shot.beside && shot.says.some((s) => y > s.top - 22 && y < s.top + (this.highOf(s.id) ?? 64) + 22), inside = shot.narrow || taken;
 			el.toggleClass("is-in", inside);
 			el.style.top = px(y);
 			el.style.left = px(inside ? right - 46 : right + 22);
@@ -1472,6 +1492,7 @@ class Margins implements PluginValue {
 		}
 		this.says.forEach((el, id) => {
 			if (seen.has(id) || this.writing?.id === id) return;
+			this.unshow(id);
 			el.remove();
 			this.says.delete(id);
 		});
@@ -1479,6 +1500,7 @@ class Margins implements PluginValue {
 		if (fresh) window.requestAnimationFrame(() => this.measure());
 	}
 	private fill(el: HTMLElement, s: Say): void {
+		this.unshow(s.id);
 		el.empty();
 		this.host.icon(el.createSpan({ cls: "lm-ic lm-say-dot" }), "message-square");
 		const { id } = s;
@@ -1487,7 +1509,7 @@ class Margins implements PluginValue {
 			return this.say(p, 0, "", (text, at) => {
 				const v = this.view, w = v.state.field(draftField);
 				if (text && w) {
-					v.dispatch(addComment(v.state, w.from, w.to, text));
+					this.still(() => v.dispatch(addComment(v.state, w.from, w.to, text)));
 				}
 				v.dispatch({ effects: setDraft.of(null), ...(at ? { selection: { anchor: settle(v.state.doc, v.state.selection.main.to, false) } } : {}) });
 			});
@@ -1499,7 +1521,7 @@ class Margins implements PluginValue {
 			b.addEventListener("click", () => (this.writing?.end(true, false), (this.opened = 0), run()));
 		};
 		const change = (to: (t: Thread) => Thread | null, say = "") => {
-			this.view.dispatch(saidEdit(this.view.state, id, to));
+			this.still(() => this.view.dispatch(saidEdit(this.view.state, id, to)));
 			if (say) this.host.say(say, true);
 		};
 		if (s.thread.done) tool("rotate-ccw", "Open again", () => change((t) => ({ ...t, done: false })));
@@ -1508,22 +1530,50 @@ class Margins implements PluginValue {
 		s.thread.said.forEach((one, i) => {
 			const meta = [one.who, one.when && dayOf(one.when)].filter(Boolean).join(", ");
 			if (meta || i) el.createEl("small", { text: meta });
-			const p = el.createDiv({ cls: "lm-said", text: one.text });
-			p.addEventListener("click", () => {
+			const p = el.createDiv({ cls: "lm-said" }), link = noteOf(one.text);
+			if (link) {
+				// the comment is that note
+				p.className = "lm-note";
+				this.shows.set(id, [...(this.shows.get(id) ?? []), this.host.showNote(p, link), () => this.grows.unobserve(p)]);
+				this.grows.observe(p);
+			} else for (const b of bitsOf(one.text)) {
+				if (!b.link) p.appendText(b.text);
+				else p.createEl("a", { cls: "lm-link", text: b.text }).addEventListener("click", (e) => (e.stopPropagation(), this.host.openLink(b.link, e)));
+			}
+			const write = () => {
 				if (el.hasClass("is-dot")) return;
 				if (this.writing?.el === p) return;
 				this.writing?.end(true, false);
+				if (link) this.unshow(id), p.empty(), (p.className = "lm-said");
 				this.say(p, id, one.text, (text) => {
 					if (text !== one.text) change((t) => ({ ...t, said: t.said.flatMap((x, k) => (k !== i ? [x] : text ? [{ ...x, text }] : [])) }), text ? "" : "Comment deleted.");
 				});
-			});
+			};
+			if (link) tool("pencil", "Change the link", write);
+			else p.addEventListener("click", write);
 		});
 		el.onclick = (e) => {
 			if (el.hasClass("is-dot")) {
 				this.opened = id;
 				this.measure();
-			} else if (!(e.target as HTMLElement).closest("button, .lm-said")) this.view.dispatch({ effects: EditorView.scrollIntoView(this.placeOf(id), { y: "nearest", yMargin: 140 }) });
+			} else if (!(e.target as HTMLElement).closest("button, .lm-said, .lm-note")) this.view.dispatch({ effects: EditorView.scrollIntoView(this.placeOf(id), { y: "nearest", yMargin: 140 }) });
 		};
+	}
+	/** Lines that don't show come and go at the top of the note: the page stays where it is. */
+	private still(run: () => void): void {
+		const s = this.view.scrollDOM, top = s.scrollTop, back = () => Math.abs(s.scrollTop - top) > 1 && (s.scrollTop = top);
+		run();
+		this.view.requestMeasure({ read: () => undefined, write: back });
+		window.requestAnimationFrame(() => window.requestAnimationFrame(back));
+	}
+	private first = -1;
+	/** How high a comment stands. A note that opens up under the pointer lies over what is below it, so that nothing runs away from the pointer. */
+	private highOf(id: number): number | undefined {
+		const el = this.says.get(id);
+		if (!el) return undefined;
+		if (el.querySelector(".lm-note") && el.matches(":hover") && el.dataset.rest) return +el.dataset.rest;
+		el.dataset.rest = String(el.offsetHeight);
+		return el.offsetHeight;
 	}
 	private placeOf(id: number): number {
 		const { doc } = this.view.state, i = doc.toString().indexOf(`%%c${id}%%`);
@@ -1532,10 +1582,11 @@ class Margins implements PluginValue {
 	/** Write what a comment says, where it stands. */
 	private say(p: HTMLElement, id: number, text: string, done: (text: string, back: boolean) => void): void {
 		p.setText(text);
-		p.dataset.hint = "What do you want to remember here?";
+		p.dataset.hint = "What do you want to remember here? Type [[ to show a note.";
 		p.contentEditable = "plaintext-only";
 		p.addClass("is-editing");
 		const ac = new AbortController();
+		let picking = false;
 		const end = (keep: boolean, back: boolean) => {
 			if (this.writing?.el !== p) return;
 			this.writing = null;
@@ -1558,9 +1609,33 @@ class Margins implements PluginValue {
 				end(e.key === "Enter", true);
 			}
 		}, ac);
-		p.addEventListener("input", () => this.measure(), ac);
+		const caret = (at: number) => {
+			p.focus({ preventScroll: true });
+			const node = p.firstChild;
+			if (node) window.getSelection()?.collapse(node, Math.min(at, node.textContent?.length ?? 0));
+		};
+		p.addEventListener("input", (e) => {
+			this.measure();
+			const sel = window.getSelection();
+			if ((e as InputEvent).data !== "[" || !sel?.rangeCount || picking) return;
+			const before = sel.getRangeAt(0).cloneRange();
+			before.selectNodeContents(p);
+			before.setEnd(sel.focusNode!, sel.focusOffset);
+			const at = before.toString().length, all = p.textContent ?? "";
+			if (all.slice(at - 2, at) !== "[[") return;
+			picking = true;
+			void this.host.pickNote().then((link) => {
+				picking = false;
+				if (this.writing?.el !== p) return;
+				if (!link) return caret(at);
+				p.setText(all.slice(0, at - 2) + `[[${link}]]` + all.slice(at).replace(/^\]\]/, ""));
+				// a note and nothing else: that is all there is to say
+				if (noteOf(p.textContent ?? "")) end(true, true);
+				else caret(at + link.length + 2);
+			});
+		}, ac);
 		// (another window in front is no reason to stop)
-		p.addEventListener("blur", () => p.ownerDocument.hasFocus() && end(true, false), ac);
+		p.addEventListener("blur", () => !picking && p.ownerDocument.hasFocus() && end(true, false), ac);
 		window.setTimeout(() => {
 			if (this.writing?.el !== p) return;
 			p.focus({ preventScroll: true });

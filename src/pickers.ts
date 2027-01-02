@@ -5,7 +5,7 @@ import type { SearchIndex } from "./searchindex";
 import { cleanId, proposeId, triagedKey } from "./weavemodel";
 
 /** What the pickers need of the plugin. */
-interface VaultNotes {
+export interface VaultNotes {
 	searchIndex: SearchIndex;
 	/** A note's tags (properties and text), without the #. */
 	rawTags(path: string): string[];
@@ -26,10 +26,10 @@ export class NotePicker extends SuggestModal<NoteHit> {
 	private files: Array<{ file: TFile; title: string }>;
 	private recent: TFile[];
 
-	constructor(app: App, private vault: VaultNotes, source: TFile, private isHere: (f: TFile) => boolean) {
+	constructor(app: App, private vault: VaultNotes, source: TFile, private isHere: (f: TFile) => boolean, ask = "Find a note to add") {
 		super(app);
 		this.limit = 60;
-		this.setPlaceholder("Find a note to add");
+		this.setPlaceholder(ask);
 		this.emptyStateText = "No notes found";
 		const all = app.vault.getMarkdownFiles().filter((f) => f !== source);
 		this.files = all.map((file) => ({ file, title: NotePicker.fold(file.basename) }));

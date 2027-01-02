@@ -1,7 +1,7 @@
 {
   "id": "yarn",
   "name": "Atelier",
-  "version": "1.6.4-test.19",
+  "version": "1.6.4-test.20",
   "minAppVersion": "1.7.2",
   "description": "A place to gather notes and write stories from them: Yarn, a roomy board of your notes; Weaves, notes in story order; and Looms, a whole story on one page.",
   "author": "Atelier contributors",

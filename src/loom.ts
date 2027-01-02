@@ -41,6 +41,9 @@ export interface LoomHost {
 	menu(e: MouseEvent, items: MenuItem[], text: boolean): void;
 	say(text: string, undo?: () => void): void;
 	exportWord(): void;
+	pickNote(): Promise<string | null>;
+	showNote(el: HTMLElement, link: string): () => void;
+	openLink(link: string, e: MouseEvent): void;
 	/** Whether to offer to make comments of the "[AS1]" in the text; and that it has been answered. */
 	readonly asks: boolean;
 	asked(): void;
@@ -140,6 +143,9 @@ export class Loom {
 				icon: (el, n) => host.icon(el, n),
 				say: (t, undo) => host.say(t, undo ? () => this.undo() : undefined),
 				comments: () => host.look.comments,
+				pickNote: () => host.pickNote(),
+				showNote: (el, link) => host.showNote(el, link),
+				openLink: (link, e) => host.openLink(link, e),
 				get mini() {
 					return me.hasMini;
 				},
