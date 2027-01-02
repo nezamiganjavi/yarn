@@ -5,7 +5,8 @@ import { Annotation, ChangeSpec, EditorSelection, EditorState, Extension, Prec, 
 import { Decoration, DecorationSet, EditorView, PluginValue, ViewPlugin, ViewUpdate, WidgetType, keymap } from "@codemirror/view";
 import { standardKeymap, history, historyKeymap, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { B, COMMENT, I, Inline, Run, U, commentOf, escapeStart, plainText, readInline, shownAt, sourceAt, toMarkdown, toRuns } from "./loominline";
-import { ASIDE, LineEdit, Move, Story, addNote, headingOf, isOrnament, joinNote, linesOf, markOf, moveNote, noteAt, readStory, setTitle, splitAt, toChanges } from "./loommodel";
+import { levelAfter, nestOf, resize } from "./loomnest";
+import { ASIDE, LineEdit, LoomScene, Move, Story, addNote, headingOf, isOrnament, joinNote, linesOf, markOf, moveNote, noteAt, readStory, setTitle, splitAt, toChanges } from "./loommodel";
 import { Thread, numbersIn, paint, readComment, readThreads, renumber, stamp, takeMarks, threadLines } from "./loomcomments";
 import { Box as Area, Laid, Smear, across, chance, hang, lay, paintOf, themeEdit, tooNear, touches, AGAIN } from "./loomthemes";
 import { Para, Source, lineOf, readHtml, readPlain } from "./docx";
@@ -376,7 +377,9 @@ const gone = Decoration.replace({ block: true });
 
 function dress(state: EditorState): DecorationSet {
 	const { doc } = state, story = state.field(storyField), b = new RangeSetBuilder<Decoration>(), lone = aloneIn(state);
-	const start = story.front < doc.lines ? doc.line(story.front + 1).from : doc.length, one = story.scenes[lone];
+	const start = story.front < doc.lines ? doc.line(story.front + 1).from : doc.length, one = story.scenes[lone], nest = nestOf(story);
+	// where sections stand in each other, the size of a name tells how deep
+	const rank = (s: LoomScene, si: number) => (nest.nested && !s.aside ? ["lm-part", "", "lm-sub"][nest.depth[si]] ?? "lm-sub is-deep" : s.level === 1 ? "lm-part" : "");
 	if (one) one.from && b.add(0, doc.line(one.from).to, gone);
 	else if (story.front) b.add(0, doc.line(story.front).to, gone);
 	if (!one && story.title < 0) b.add(start, start, Decoration.widget({ widget: new Name(state.field(nameField)), block: true, side: -1 }));
@@ -388,7 +391,7 @@ function dress(state: EditorState): DecorationSet {
 		if (one && s !== one) return;
 		if (s.head >= 0) {
 			const at = doc.line(s.head + 1).from;
-			b.add(at, at, lineDeco(`lm-h2${si && !one ? " lm-gap" : ""}${s.level === 1 ? " lm-part" : ""}${s.aside ? " lm-aside" : ""}${s.to === s.head + 1 ? " lm-last" : ""}`));
+			b.add(at, at, lineDeco(`lm-h2${si && !one ? " lm-gap" : ""}${rank(s, si) && " " + rank(s, si)}${s.aside ? " lm-aside" : ""}${s.to === s.head + 1 ? " lm-last" : ""}`));
 		}
 		let fresh = true, ni = 0;
 		for (let i = s.head >= 0 ? s.head + 1 : s.from; i < s.to; i++) {
@@ -661,6 +664,21 @@ const halves = (line: string, at: number): [string, string] => {
 	return [sameRuns(toRuns(raw[0]), a) ? raw[0] : toMarkdown(a, false), headingOf(second) || markOf(second) ? escapeStart(second.replace(/^%%/, "\\%%")) : second];
 };
 
+/** Make the heading with the cursor, or that of a scene, one size smaller (1) or bigger (-1). Only its signs change. */
+export function size(view: EditorView, by: 1 | -1, scene = -1): boolean {
+	const { doc, selection } = view.state, story = view.state.field(storyField), head = doc.lineAt(selection.main.head).number - 1;
+	const set = resize(story, scene >= 0 ? scene : story.scenes.findIndex((s) => s.head === head), by);
+	if (!set.length) return false;
+	const changes = set.flatMap(({ scene: i, by: d }) => {
+		const line = doc.line(story.scenes[i].head + 1);
+		if (d > 0) return [{ from: line.from, insert: "#" }];
+		// ("#" alone is not a heading yet)
+		return [{ from: line.from, to: line.from + 1 }, ...(/^#+$/.test(line.text) ? [{ from: line.to, insert: " " }] : [])];
+	});
+	view.dispatch({ changes, annotations: [whole.of(true), isolateHistory.of("full")], userEvent: "loom" });
+	return true;
+}
+
 /** One place up or down: past a note, or over the edge of a scene. */
 export function nudge(view: EditorView, d: number): boolean {
 	const { state } = view, { doc } = state, story = state.field(storyField), pos = state.selection.main.head;
@@ -703,7 +721,7 @@ const keys = Prec.high(
 				return true;
 			},
 		},
-		{ key: "Tab", run: () => true },
+		{ key: "Tab", run: (v) => size(v, 1) || true, shift: (v) => size(v, -1) || true },
 	]),
 );
 
@@ -1707,7 +1725,7 @@ export class LoomPage {
 				contextmenu: (e, v) => {
 					const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
 					const at = pos === null ? null : noteAt(v.state.field(storyField), v.state.doc.lineAt(pos).number - 1);
-					host.menu(e, at && at[1] >= 0 ? at : null, "text");
+					host.menu(e, at, "text");
 					return false; // not prevented: only then does Electron tell of the misspelt word
 				},
 				mousedown: (e, v) => {
@@ -1954,16 +1972,28 @@ export class LoomPage {
 	replaceSelection(text: string): void {
 		this.view.dispatch(this.view.state.replaceSelection(text), { userEvent: "input.paste" });
 	}
+	/** Make a scene's heading one size smaller or bigger. */
+	size(scene: number, by: 1 | -1): boolean {
+		return size(this.view, by, scene);
+	}
+	/** The scene somebody looking at the page is in: the one with the cursor if that is in sight, or else the one in the middle. */
+	seeing(): number {
+		const { view, doc, story } = this, r = view.scrollDOM.getBoundingClientRect(), base = view.documentTop;
+		const b = view.lineBlockAt(view.state.selection.main.head), own = base + b.bottom > r.top + 90 && base + b.top < r.bottom - 130;
+		if (own) return this.at?.[0] ?? -1;
+		const mid = r.top + r.height * 0.45 - base;
+		return mid < 0 ? -1 : noteAt(story, doc.lineAt(view.lineBlockAtHeight(mid).from).number - 1)?.[0] ?? -1;
+	}
 	/** A scene begins where the cursor is. */
 	sceneHere(): void {
 		const { state } = this.view, sel = state.selection.main, line = state.doc.lineAt(sel.head);
 		if (headingOf(line.text)) return;
 		const [a, b] = halves(line.text, sel.head - line.from);
 		const note = noteAt(this.story, line.number - 1), n = note && note[1] >= 0 ? this.story.scenes[note[0]].notes[note[1]] : null;
-		const edits: LineEdit[] = [];
+		const edits: LineEdit[] = [], signs = "#".repeat((note && levelAfter(this.story, note[0])) ?? 2) + " ";
 		// at the start of a note its mark goes under the new heading with it
-		if (!a && n && n.from === line.number - 1 && n.mark >= 0) edits.push({ at: n.mark, del: 0, ins: ["## "] });
-		else edits.push({ at: line.number - 1, del: 1, ins: a ? [a, "## ", b] : ["## ", b] });
+		if (!a && n && n.from === line.number - 1 && n.mark >= 0) edits.push({ at: n.mark, del: 0, ins: [signs] });
+		else edits.push({ at: line.number - 1, del: 1, ins: a ? [a, signs, b] : [signs, b] });
 		const changes = state.changes(toChanges(state.doc, edits)), at = edits[0].at + (a ? 1 : 0);
 		this.view.dispatch({ changes, selection: { anchor: changes.apply(state.doc).line(at + 1).to }, annotations: [whole.of(true), follow.of(true), isolateHistory.of("full")], userEvent: "loom", scrollIntoView: true });
 		this.view.focus();
@@ -1974,4 +2004,4 @@ export class LoomPage {
 }
 
 /** For the tests: what can be tried without a window. */
-export const parts = { setAlone, aloneIn, setup: [keeper, pending, storyField, aloneField, saidField, litField, draftField], pending, bringIn, partOf, settle, skipRight, remove, enter, toggle, step, copyOut, difference };
+export const parts = { setAlone, aloneIn, size, setup: [keeper, pending, storyField, aloneField, saidField, litField, draftField], pending, bringIn, partOf, settle, skipRight, remove, enter, toggle, step, copyOut, difference };

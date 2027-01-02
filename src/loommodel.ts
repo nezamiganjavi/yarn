@@ -19,6 +19,7 @@
 // whole lines, so what it leaves alone stays exactly as it was, letter for letter.
 import type { ChangeSpec, Text } from "@codemirror/state";
 import { readComment, numbersIn } from "./loomcomments";
+import { nestOf } from "./loomnest";
 
 export interface LoomNote {
 	/** The line of its mark, or -1: the first note of a scene needs none. Lines count from 0 here. */
@@ -229,20 +230,20 @@ export function setAside(story: Story, all: Lines, from: [number, number]): Move
 	return { edits: [cut, { at: story.lines, del: 0, ins: ["## Set aside %%aside%%", ...whole(all, n)] }], line: story.lines - cut.del + 2 };
 }
 
-/** Move a scene, heading and all, to stand before scene `to` (counted as they stand now). */
+/** Move a scene, with its heading and the sections inside it, to stand before scene `to` (counted as they stand now). */
 export function moveScene(story: Story, all: Lines, from: number, to: number): Move | null {
-	const src = story.scenes[from];
-	if (!src || src.head < 0 || to === from || to === from + 1 || to < 0 || to > story.scenes.length) return null;
+	const src = story.scenes[from], end = nestOf(story).end[from], foot = story.scenes[end - 1]?.to;
+	if (!src || src.head < 0 || (to >= from && to <= end) || to < 0 || to > story.scenes.length) return null;
 	const next = story.scenes[to];
 	// writing without a heading would run on from the scene put before it
 	if (next && next.head < 0) return null;
 	const at = next ? next.from : story.lines;
-	const cut: LineEdit = { at: src.from, del: src.to - src.from, ins: [] };
-	const edits = [cut, { at, del: 0, ins: slice(all, src.from, src.to) }];
+	const cut: LineEdit = { at: src.from, del: foot - src.from, ins: [] };
+	const edits = [cut, { at, del: 0, ins: slice(all, src.from, foot) }];
 	// with no title above it, a "#" that comes to stand first would be read as the story's title
-	const second = story.scenes[1];
-	if (story.title < 0 && to === 0 && src.level === 1) edits[1].ins[0] = "#" + edits[1].ins[0];
-	else if (story.title < 0 && from === 0 && second?.level === 1 && to !== 1) edits.push({ at: second.head, del: 1, ins: ["#" + all.at(second.head)] });
+	const second = story.scenes[end];
+	if (story.title < 0 && to === 0 && src.level === 1) for (const s of story.scenes.slice(from, end)) s.level < 6 && (edits[1].ins[s.head - src.from] = "#" + edits[1].ins[s.head - src.from]);
+	else if (story.title < 0 && from === 0 && second?.level === 1) edits.push({ at: second.head, del: 1, ins: ["#" + all.at(second.head)] });
 	return { edits, line: at - (src.from < at ? cut.del : 0) };
 }
 
@@ -260,7 +261,9 @@ export function addScene(story: Story, at: number, name: string): Move | null {
 	const next = story.scenes[at];
 	if (next && next.head < 0) return null;
 	const line = next ? next.from : story.lines;
-	const level = story.scenes.find((s) => s.head >= 0 && !s.aside && s.level > 1)?.level ?? 2;
+	// where sections stand in each other it goes beside the one it is put at
+	const beside = nestOf(story).nested ? (next && !next.aside ? next : story.scenes[at - 1])?.level : 0;
+	const level = beside || story.scenes.find((s) => s.head >= 0 && !s.aside && s.level > 1)?.level || 2;
 	return { edits: [{ at: line, del: 0, ins: ["#".repeat(level) + " " + cleanTitle(name), ""] }], line };
 }
 

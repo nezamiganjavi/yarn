@@ -1,6 +1,7 @@
 // A Loom: a story in one note, written on a page and rearranged as cards. The page is loompage.ts, the way the story is
 // kept is loommodel.ts; this is what stands around them: the bar, the cards of Titles and Peek, the timeline, the options.
 import { At, CommentsShown, LoomPage, SCALPEL, Spot, nameOf } from "./loompage";
+import { fits, holds, inside, nestOf, resize, rowFor } from "./loomnest";
 import { LOOM_COLORS, LineEdit, LoomNote, LoomScene, Move, addNote, addScene, countWords, cutAtHeadings, cutAtParagraphs, isOrnament, joinNote, joinScene, linesOf, moveNote, moveScene, removeNote, renameScene, setAside, setTitle } from "./loommodel";
 import { escapeText, plainText } from "./loominline";
 import { Box, Lain, LoomTheme, Smear, address, chance, hang, lay, layRows, themeIn, tooNear } from "./loomthemes";
@@ -102,7 +103,13 @@ export class Loom {
 	private drawn = "";
 	private drawnDoc: unknown = null;
 	private counted: { doc: unknown; words: number[][] } | null = null;
-	private lined: { doc: unknown; width: number } | null = null;
+	private lined: { doc: unknown; width: number; row: number } | null = null;
+	/** The scene read or written in, for stories with sections inside sections. */
+	private reading = -1;
+	/** A row of the timeline asked for, until the reader goes on to another scene. */
+	private asked: { row: number; near: number; till: number } | null = null;
+	private trail = 0;
+	private was: { doc: unknown; head: number } | null = null;
 	private seen: ResizeObserver;
 	private name: string;
 
@@ -155,7 +162,7 @@ export class Loom {
 		scroller.prepend(this.hero);
 		this.setPicture(host.picture);
 		const sig = { signal: this.stop.signal };
-		scroller.addEventListener("scroll", () => this.scrolled(), { ...sig, passive: true });
+		for (const el of [scroller, this.cards]) el.addEventListener("scroll", () => this.scrolled(), { ...sig, passive: true });
 		this.root.addEventListener("keydown", (e) => this.key(e), sig);
 		for (const type of ["keydown", "pointerdown", "wheel"]) this.root.addEventListener(type, () => (this.touched = Date.now()), { ...sig, capture: true, passive: true });
 		// (left open overnight, it is a new day all the same)
@@ -177,6 +184,7 @@ export class Loom {
 		this.arrive?.();
 		this.seen.disconnect();
 		window.clearTimeout(this.later);
+		window.clearTimeout(this.trail);
 		window.clearInterval(this.clock);
 		this.rolling?.(false);
 		this.pop?.close();
@@ -384,6 +392,7 @@ export class Loom {
 		// whoever reads on from here has no need of the button
 		if (this.cover?.seen && this.page.view.scrollDOM.scrollTop > Math.max(this.heroEnd, this.root.clientHeight)) this.uncover();
 		if (this.lone >= 0 && this.past !== this.page.headOut(this.lone, this.page.room.top)) this.head();
+		if (!this.trail && this.page && nestOf(this.page.story).nested) this.trail = window.setTimeout(() => this.follow(), 140);
 	}
 	undo(): void {
 		this.page.undo();
@@ -929,6 +938,13 @@ export class Loom {
 			}
 			this.draw();
 		}
+		// (a click beside the page only takes the cursor's light away)
+		const { doc } = this.page, { head } = this.page.view.state.selection.main;
+		if (this.was?.doc !== doc || this.was.head !== head) {
+			this.reading = this.page.at?.[0] ?? -1;
+			this.asked = null;
+		}
+		this.was = { doc, head };
 		this.mark();
 		window.clearTimeout(this.later);
 		this.later = window.setTimeout(() => {
@@ -951,10 +967,9 @@ export class Loom {
 		this.count.setText(many(total, "word"));
 		// (only what has changed is drawn anew: a long story has thousands of notes)
 		const width = this.root.clientWidth;
-		if (this.lined?.doc !== doc || this.lined.width !== width) {
-			this.lined = { doc, width };
-			this.drawLine(words);
-		} else this.mark();
+		if (nestOf(story).nested) this.reading = this.seeing();
+		if (this.lined?.doc !== doc || this.lined.width !== width) this.drawLine(words);
+		else this.mark();
 		if (this.mode === "full" || (this.drawn === this.mode && this.drawnDoc === doc)) return;
 		this.drawn = this.mode;
 		this.drawnDoc = doc;
@@ -1006,41 +1021,85 @@ export class Loom {
 
 	// --- the timeline ---
 
+	/** The scene looked at. */
+	private seeing(): number {
+		return this.mode === "full" ? this.page.seeing() : (this.looked(this.spots(), this.root.getBoundingClientRect())?.[0] ?? -1);
+	}
+	/** The timeline goes along with whoever scrolls into another part. */
+	private follow(): void {
+		this.trail = 0;
+		if (this.lone >= 0 || !this.lined) return;
+		const { asked } = this;
+		this.reading = this.seeing();
+		if (asked && Date.now() < asked.till) asked.near = this.reading;
+		else if (asked && asked.near !== this.reading) this.asked = null;
+		this.mark();
+	}
+	/** The scene whose sections the timeline shows side by side; -1 is the story itself, which is all there is where nothing stands in anything. */
+	private get row(): number {
+		const nest = nestOf(this.page.story);
+		return !nest.nested ? -1 : this.asked ? this.asked.row : rowFor(nest, this.reading);
+	}
+	private ask1(row: number, wait = 0): void {
+		this.asked = { row, near: this.reading, till: Date.now() + wait };
+		this.mark();
+	}
 	private drawLine(words: number[][]): void {
-		const { story, doc } = this.page, total = words.flat().length || 1;
-		const all = words.flat().reduce((a, b) => a + b, 0) || 1;
+		const { story, doc } = this.page, nest = nestOf(story), up = this.row, turned = !!this.lined && this.lined.row !== up;
+		this.lined = { doc, width: this.root.clientWidth, row: up };
+		// each scene stands for all that is in it; the text a part begins with has a place of its own before its sections
+		const own = up >= 0 && words[up].some((n) => n) ? [{ si: up, end: up + 1 }] : [];
+		const shown = [...own, ...inside(nest, up).map((si) => ({ si, end: nest.end[si] }))];
+		const counts = shown.flatMap(({ si, end }) => words.slice(si, end).flat()), total = counts.length || 1;
+		const all = counts.reduce((a, b) => a + b, 0) || 1;
 		const room = Math.max(300, this.root.clientWidth - 260), gap = total > 120 ? 1 : total > 60 ? 2 : 4, least = total > 120 ? 2 : total > 60 ? 3 : 5;
 		const k = Math.min(0.4, Math.max(0.002, (room - total * gap) / all));
-		const keep = this.line.scrollLeft;
+		const keep = turned ? 0 : this.line.scrollLeft;
 		this.line.empty();
-		const row = this.line.createDiv({ cls: "lm-scenes" });
+		const row = this.line.createDiv({ cls: "lm-scenes" + (turned ? " is-turned" : "") });
 		row.style.setProperty("--gap", gap + "px");
-		story.scenes.forEach((s, si) => {
-			const el = row.createDiv({ cls: "lm-scene" + (s.aside ? " is-aside" : "") });
+		if (up >= 0) {
+			const back = row.createDiv({ cls: "lm-up", attr: { "aria-label": "One level up" } });
+			back.createSpan({ text: plainText(story.scenes[up].name) || "Untitled scene" });
+			back.addEventListener("click", () => this.ask1(nest.up[up]));
+		}
+		for (const { si, end } of shown) {
+			const s = story.scenes[si], el = row.createDiv({ cls: "lm-scene" + (s.aside ? " is-aside" : "") });
 			el.dataset.s = String(si);
-			el.createSpan({ text: s.head < 0 ? "Opening" : plainText(s.name) || "Untitled scene" });
+			el.dataset.end = String(end);
+			el.createSpan({ text: s.head < 0 || si === up ? "Opening" : plainText(s.name) || "Untitled scene" });
 			const d = el.createDiv();
 			if (s.aside) d.setText(many(s.notes.length, "note"));
 			else
-				s.notes.forEach((n, ni) => {
-					const u = d.createEl("u");
-					u.dataset.n = String(ni);
-					u.style.width = Math.max(least, Math.round(words[si][ni] * k)) + "px";
-					if (n.color) u.dataset.color = n.color;
-					u.setAttribute("aria-label", nameOf(doc, n).text);
-				});
+				for (let i = si; i < end; i++)
+					story.scenes[i].notes.forEach((n, ni) => {
+						const u = d.createEl("u");
+						u.dataset.n = i + "." + ni;
+						u.style.width = Math.max(least, Math.round(words[i][ni] * k)) + "px";
+						if (i > si && !ni) u.addClass("is-next");
+						if (n.color) u.dataset.color = n.color;
+						u.setAttribute("aria-label", nameOf(doc, n).text);
+					});
 			el.addEventListener("click", (e) => {
-				const u = (e.target as HTMLElement).closest<HTMLElement>("u");
-				const n = s.notes[u ? +u.dataset.n! : 0];
-				if (this.mode === "full") this.page.goTo(u && n ? n.from : s.head >= 0 ? s.head : s.from);
-				else (u ? this.cardAt([si, +u.dataset.n!]) : this.cards.querySelector(`[data-scene="${si}"]`))?.scrollIntoView({ block: "center", behavior: "smooth" });
+				const u = (e.target as HTMLElement).closest<HTMLElement>("u"), [i, ni] = u ? u.dataset.n!.split(".").map(Number) : [si, 0];
+				const to = story.scenes[i], n = to.notes[ni], into = si !== up && holds(nest, si);
+				// (who is in there already only wants to see it from nearer)
+				if (into && !u && this.reading >= si && this.reading < end) return this.ask1(si);
+				if (this.mode === "full") return this.page.goTo(u && n ? n.from : to.head >= 0 ? to.head : to.from);
+				(u ? this.cardAt([i, ni]) : this.cards.querySelector(`[data-scene="${i}"]`))?.scrollIntoView({ block: "center", behavior: "smooth" });
+				if (nest.nested) this.ask1(rowFor(nest, i), 900);
 			});
-		});
+		}
 		this.line.scrollLeft = keep;
-		this.mark();
+		this.point();
 	}
 	/** Show on the timeline where the cursor is. */
 	private mark(): void {
+		// (what has been written since is drawn when the writer pauses)
+		if (this.lone < 0 && this.lined && this.counted?.doc === this.page?.doc && this.lined.row !== this.row) this.drawLine(this.counted!.words);
+		else this.point();
+	}
+	private point(): void {
 		const at = this.page?.at;
 		this.line.querySelectorAll(".is-here").forEach((e) => e.removeClass("is-here"));
 		if (!at) return;
@@ -1053,10 +1112,11 @@ export class Loom {
 			});
 			return;
 		}
-		const el = this.line.querySelector<HTMLElement>(`[data-s="${at[0]}"]`);
+		const el = Array.from(this.line.querySelectorAll<HTMLElement>(".lm-scene")).find((x) => at[0] >= +x.dataset.s! && at[0] < +x.dataset.end!);
 		el?.addClass("is-here");
-		el?.querySelector(`[data-n="${at[1]}"]`)?.addClass("is-here");
-		if (el && (el.offsetLeft < this.line.scrollLeft || el.offsetLeft + el.offsetWidth > this.line.scrollLeft + this.line.clientWidth)) this.line.scrollLeft = el.offsetLeft - 60;
+		el?.querySelector(`[data-n="${at.join(".")}"]`)?.addClass("is-here");
+		const left = this.line.querySelector<HTMLElement>(".lm-up")?.offsetWidth ?? 0;
+		if (el && (el.offsetLeft < this.line.scrollLeft + left || el.offsetLeft + el.offsetWidth > this.line.scrollLeft + this.line.clientWidth)) this.line.scrollLeft = el.offsetLeft - 60 - left;
 	}
 
 	// --- cards ---
@@ -1087,7 +1147,7 @@ export class Loom {
 		story.scenes.forEach((s, si) => {
 			const row = this.cards.createDiv({ cls: "lm-row" + (s.aside ? " is-aside" : "") });
 			row.dataset.scene = String(si);
-			this.sceneHead(row, si, s.aside ? "Not in the story" : many(words[si].reduce((a, b) => a + b, 0), "word"));
+			this.sceneHead(row, si, s.aside ? "Not in the story" : many(words.slice(si, nestOf(story).end[si]).flat().reduce((a, b) => a + b, 0), "word"));
 			const grid = row.createDiv({ cls: "lm-grid" });
 			s.notes.forEach((n, ni) => {
 				const name = nameOf(doc, n), card = grid.createDiv({ cls: "lm-card" + (name.own ? "" : " is-untitled") });
@@ -1132,7 +1192,8 @@ export class Loom {
 		else this.cards.append(b);
 	}
 	private sceneHead(row: HTMLElement, si: number, small: string): void {
-		const s = this.page.story.scenes[si], h = row.createDiv({ cls: "lm-head" });
+		const s = this.page.story.scenes[si], h = row.createDiv({ cls: "lm-head" }), nest = nestOf(this.page.story);
+		if (nest.nested && !s.aside) row.dataset.depth = String(Math.min(3, nest.depth[si]));
 		const name = h.createDiv({ cls: "lm-scene-name", text: plainText(s.name) || (s.head < 0 ? "Before the first scene" : "Untitled scene") });
 		if (!s.name) name.addClass("is-none");
 		if (small) h.createEl("small", { text: small });
@@ -1292,7 +1353,7 @@ export class Loom {
 					rows.forEach((r, i) => {
 						const b = r.getBoundingClientRect();
 						for (const [yy, t] of [[b.top - 10, i], [b.bottom + 10, i + 1]] as const) {
-							if (Math.abs(yy - y) >= far || (this.page.story.scenes[t]?.head ?? 0) < 0) continue;
+							if (Math.abs(yy - y) >= far || (this.page.story.scenes[t]?.head ?? 0) < 0 || !fits(this.page.story, si, t)) continue;
 							far = Math.abs(yy - y);
 							to = t;
 							r.append(slot);
@@ -1376,12 +1437,22 @@ export class Loom {
 			if (!scene.aside) add("Set aside", "archive", () => this.do(setAside(page.story, linesOf(page.doc), at), "Set aside, at the end of the story.", this.lone >= 0 ? { was: page.doc.line(Math.max(1, (n.mark < 0 ? n.from : n.mark) + 1)).from } : undefined));
 			add("Delete note", "trash-2", () => this.do(removeNote(page.story, at), "Note deleted."), true);
 		}
+		if (at && scene && text && at[1] < 0) this.sizes(items, at[0], true);
 		if (items.length || text) this.host.menu(e, items, text);
+	}
+	/** A heading smaller than the one above it stands inside it. */
+	private sizes(items: MenuItem[], si: number, keys: boolean): void {
+		for (const by of [1, -1] as const) {
+			if (!resize(this.page.story, si, by).length) continue;
+			const title = (by > 0 ? "Smaller heading" : "Bigger heading") + (keys ? (by > 0 ? " (Tab)" : " (Shift+Tab)") : "");
+			items.push({ title, icon: by > 0 ? "a-arrow-down" : "a-arrow-up", section: "loom", run: () => (this.page.size(si, by), this.changed()) });
+		}
 	}
 	private sceneMenu(e: MouseEvent, si: number): void {
 		const { page } = this, s = page.story.scenes[si], items: MenuItem[] = [];
 		const add = (title: string, icon: string, run: () => void) => items.push({ title, icon, run, section: "loom" });
 		add("Rename", "pencil", () => this.editScene(si));
+		this.sizes(items, si, false);
 		if (!s.aside) add("New scene above", "plus", () => this.do(addScene(page.story, si, "")) && window.setTimeout(() => this.editScene(si), 30));
 		if (!s.aside && s.head >= 0 && si > 0) add("Join to the scene above", "fold-vertical", () => this.change(joinScene(page.story, si)));
 		this.host.menu(e, items, false);

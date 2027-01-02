@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ChangeSet, Text } from "@codemirror/state";
 import * as M from "../src/loommodel";
+import { nestOf } from "../src/loomnest";
 
 // a small random generator that can be told where to start, so a failure can be played again
 const rng = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -138,8 +139,9 @@ test("moving, joining, splitting off and setting aside never lose or change a li
 				const level = (a: string[]) => sorted(a.map((l) => l.replace(/^#{1,6} Scene/, "Scene")));
 				assert.deepEqual(level(writing(next)), level(before), why);
 				const names = story.scenes.map((x) => x.name);
-				const [it] = names.splice(si, 1);
-				names.splice(to > si ? to - 1 : to, 0, it);
+				// (what stands inside it goes along)
+				const size = nestOf(story).end[si] - si, block = names.splice(si, size), [it] = block;
+				names.splice(to > si ? to - size : to, 0, ...block);
 				assert.deepEqual(M.readStory(next).scenes.map((x) => x.name).filter(Boolean), names.filter(Boolean), why);
 				assert.equal(M.headingOf(next.line(m.line + 1).text)!.name, it, why);
 			} else if (kind === "join") {
