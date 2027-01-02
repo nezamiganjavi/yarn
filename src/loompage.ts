@@ -679,6 +679,25 @@ export function size(view: EditorView, by: 1 | -1, scene = -1): string {
 	return "";
 }
 
+/** Make the line with the cursor a heading: what is under it is a scene of its own from there on. Answers why not, if it can't be. */
+export function headLine(view: EditorView): string {
+	const { state } = view, { doc } = state, sel = state.selection.main, line = doc.lineAt(sel.head), story = state.field(storyField);
+	const at = noteAt(story, line.number - 1), n = at && at[1] >= 0 ? story.scenes[at[0]].notes[at[1]] : null;
+	if (!at || !n || headingOf(line.text) || markOf(line.text) || isOrnament(plainText(line.text))) return "";
+	if (story.scenes[at[0]].aside) return "What is set aside has no headings.";
+	if (plainText(line.text).length > 120 || doc.lineAt(sel.anchor).number !== line.number) return "Only a short line can become a heading.";
+	// (a line that is bold all through was a heading already, in its way)
+	const runs = toRuns(line.text), bold = runs.every((r) => r.f & B || !r.text.trim());
+	const name = bold ? toMarkdown(runs.map((r) => ({ ...r, f: r.f & ~B })), false) : line.text, signs = "#".repeat(levelAfter(story, at[0]) ?? 2) + " ";
+	// the first line of a note takes the place of its mark, unless the mark has something to say
+	const first = n.mark >= 0 && n.from === line.number - 1, mark = first && (n.title || n.color) ? [doc.line(n.mark + 1).text] : [];
+	const edit: LineEdit = first ? { at: n.mark, del: line.number - n.mark, ins: [signs + name, ...mark] } : { at: line.number - 1, del: 1, ins: [signs + name] };
+	const changes = state.changes(toChanges(doc, [edit])), now = changes.apply(doc).line(edit.at + 1);
+	const anchor = Math.min(now.to, now.from + signs.length + sourceAt(name, shownAt(line.text, sel.head - line.from)));
+	view.dispatch({ changes, selection: { anchor }, annotations: [whole.of(true), follow.of(true), isolateHistory.of("full")], userEvent: "loom", scrollIntoView: true });
+	return "";
+}
+
 /** One place up or down: past a note, or over the edge of a scene. */
 export function nudge(view: EditorView, d: number): boolean {
 	const { state } = view, { doc } = state, story = state.field(storyField), pos = state.selection.main.head;
@@ -1697,7 +1716,7 @@ export class LoomPage {
 		const { host } = this;
 		const extensions: Extension[] = [
 			keeper, pending, storyField, aloneField, saidField, litField, draftField, nameField.init(() => name), dressField, foundField, letters, keys, clipboard,
-			Prec.high(keymap.of([{ key: "Tab", run: (v) => this.sized(size(v, 1)), shift: (v) => this.sized(size(v, -1)) }])),
+			Prec.high(keymap.of([{ key: "Tab", run: (v) => this.sized(size(v, 1)), shift: (v) => this.sized(partOf(v.state.doc.lineAt(v.state.selection.main.head).text).head ? size(v, -1) : headLine(v)) }])),
 			history({ newGroupDelay: 400 }),
 			keymap.of([...historyKeymap, ...standardKeymap]),
 			this.margins,
@@ -2008,4 +2027,4 @@ export class LoomPage {
 }
 
 /** For the tests: what can be tried without a window. */
-export const parts = { setAlone, aloneIn, size, setup: [keeper, pending, storyField, aloneField, saidField, litField, draftField], pending, bringIn, partOf, settle, skipRight, remove, enter, toggle, step, copyOut, difference };
+export const parts = { setAlone, aloneIn, size, headLine, setup: [keeper, pending, storyField, aloneField, saidField, litField, draftField], pending, bringIn, partOf, settle, skipRight, remove, enter, toggle, step, copyOut, difference };

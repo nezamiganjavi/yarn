@@ -119,3 +119,36 @@ test("what stands in what does so in Word", () => {
 	assert.equal(styles("# T\n## A\n## B"), "Heading1,Heading1");
 	assert.equal(styles("# T\n### A\n### B"), "Heading2,Heading2");
 });
+
+const turn = (doc: string, line: number): string => {
+	let state = EditorState.create({ doc, extensions: parts.setup });
+	state = state.update({ selection: { anchor: state.doc.line(line).to } }).state;
+	const view = { get state() { return state; }, dispatch: (t: object) => (state = state.update(t).state) } as unknown as EditorView;
+	said = parts.headLine(view);
+	if (state.doc.toString() !== doc) assert.equal(state.selection.main.head, state.doc.lineAt(state.selection.main.head).to);
+	return state.doc.toString();
+};
+test("a short line becomes a heading, and nothing else is touched", () => {
+	const s = "# T\n## PART\n**A Word**\na\n%% note %%\nNext\nb\n%% note: Kept {mint} %%\nLast\n### One\nc";
+	assert.equal(turn(s, 3), s.replace("**A Word**", "### A Word"));
+	assert.equal(turn(s, 4), s.replace("\na\n", "\n### a\n"));
+	assert.equal(turn(s, 6), s.replace("%% note %%\nNext", "### Next"));
+	assert.equal(turn(s, 9), s.replace("%% note: Kept {mint} %%\nLast", "### Last\n%% note: Kept {mint} %%"));
+	assert.equal(turn(s, 11), s.replace(/c$/, "### c"));
+	// headings and marks are left to others, and so is a whole paragraph
+	assert.equal(turn(s, 2), s);
+	const long = "# T\n## One\n" + "word ".repeat(40);
+	assert.equal(turn(long, 3), long);
+	assert.match(said, /short line/);
+	const aside = "## One\na\n## Set aside %%aside%%\nb";
+	assert.equal(turn(aside, 4), aside);
+	assert.equal(turn("## One\na\nTwo\nb", 3), "## One\na\n## Two\nb");
+	assert.equal(turn("## One\na *b* \\# c", 2), "## One\n## a *b* \\# c");
+});
+
+test("the text a part begins with can be given a name", () => {
+	const doc = Text.of(["# T", "## PART", "a", "%% note %%", "b", "### One", "c"]), story = M.readStory(doc);
+	const named = EditorState.create({ doc }).update({ changes: M.toChanges(doc, M.nameOpening(story, 0, " Before  it ")) }).state.doc.toString();
+	assert.equal(named, "# T\n## PART\n### Before it\na\n%% note %%\nb\n### One\nc");
+	assert.deepEqual(M.nameOpening(story, 0, " "), []);
+});

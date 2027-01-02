@@ -19,7 +19,7 @@
 // whole lines, so what it leaves alone stays exactly as it was, letter for letter.
 import type { ChangeSpec, Text } from "@codemirror/state";
 import { readComment, numbersIn } from "./loomcomments";
-import { nestOf } from "./loomnest";
+import { levelAfter, nestOf } from "./loomnest";
 
 export interface LoomNote {
 	/** The line of its mark, or -1: the first note of a scene needs none. Lines count from 0 here. */
@@ -302,6 +302,12 @@ export function renameScene(story: Story, all: Lines, at: number, name: string):
 	if (s.head < 0) return [{ at: s.from, del: 0, ins: ["## " + t] }];
 	const line = all.at(s.head), mark = s.aside ? ASIDE.exec(line)?.[0] ?? "" : "";
 	return [{ at: s.head, del: 1, ins: ["#".repeat(s.level) + " " + t + mark] }];
+}
+
+/** Give the text a part begins with, before its first section, a heading of its own. */
+export function nameOpening(story: Story, at: number, name: string): LineEdit[] {
+	const s = story.scenes[at], t = cleanTitle(name);
+	return s && s.head >= 0 && t ? [{ at: s.head + 1, del: 0, ins: ["#".repeat(levelAfter(story, at) ?? s.level + 1) + " " + t] }] : [];
 }
 
 /** Begin a note at every paragraph that doesn't begin one yet. */

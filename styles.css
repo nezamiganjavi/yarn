@@ -3651,6 +3651,7 @@ body.yarn-bare .workspace-leaf-content[data-type="yarn-loom"] > .view-header { d
 /* sections inside sections: one level at a time, and the name of what they are in */
 .lm-up { position: sticky; left: -24px; z-index: 2; box-sizing: border-box; flex: none; display: flex; align-items: center; height: 53px; margin-right: 7px; padding: 0 12px 0 24px; background: var(--yd-page); color: color-mix(in srgb, var(--yd-mute) 82%, var(--yd-page)); font: 400 14px/1.4 var(--yd-ui); white-space: nowrap; cursor: pointer; } .lm-up::after { content: ""; position: absolute; right: 0; top: 12px; height: 30px; width: 1px; background: var(--yd-line); }
 .lm-up span { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; } .lm-up:hover { color: var(--yd-ink); }
+.lm-scene .is-editing { display: inline-block; min-width: 46px; user-select: text; -webkit-user-select: text; cursor: text; outline: none; color: var(--yd-ink); box-shadow: 0 2px 0 var(--yd-accent); } .lm-scene .is-editing:empty::before { content: attr(data-hint); color: var(--lm-faint); }
 .lm-scene u.is-next { margin-left: 5px; }
 .lm-scenes.is-turned { animation: lm-turned .2s ease-out; } @keyframes lm-turned { from { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .lm-scenes.is-turned { animation: none; } }
 .lm-row ~ .lm-row[data-depth="0"] { margin-top: 46px; } [data-depth="0"] > .lm-head .lm-scene-name { font-size: 26px; } [data-depth="2"] > .lm-head .lm-scene-name { font-size: 18px; } [data-depth="3"] > .lm-head .lm-scene-name { font-size: 16px; }

@@ -2,7 +2,7 @@
 // kept is loommodel.ts; this is what stands around them: the bar, the cards of Titles and Peek, the timeline, the options.
 import { At, CommentsShown, LoomPage, SCALPEL, Spot, nameOf } from "./loompage";
 import { fits, holds, inside, nestOf, resize, rowFor } from "./loomnest";
-import { LOOM_COLORS, LineEdit, LoomNote, LoomScene, Move, addNote, addScene, countWords, cutAtHeadings, cutAtParagraphs, isOrnament, joinNote, joinScene, linesOf, moveNote, moveScene, removeNote, renameScene, setAside, setTitle } from "./loommodel";
+import { LOOM_COLORS, nameOpening, LineEdit, LoomNote, LoomScene, Move, addNote, addScene, countWords, cutAtHeadings, cutAtParagraphs, isOrnament, joinNote, joinScene, linesOf, moveNote, moveScene, removeNote, renameScene, setAside, setTitle } from "./loommodel";
 import { escapeText, plainText } from "./loominline";
 import { Box, Lain, LoomTheme, Smear, address, chance, hang, lay, layRows, themeIn, tooNear } from "./loomthemes";
 import { LOOM_THEMES } from "./themes";
@@ -1068,7 +1068,7 @@ export class Loom {
 			const s = story.scenes[si], el = row.createDiv({ cls: "lm-scene" + (s.aside ? " is-aside" : "") });
 			el.dataset.s = String(si);
 			el.dataset.end = String(end);
-			el.createSpan({ text: s.head < 0 || si === up ? "Opening" : plainText(s.name) || "Untitled scene" });
+			const name = el.createSpan({ text: s.head < 0 || si === up ? "Opening" : plainText(s.name) || "Untitled scene" });
 			const d = el.createDiv();
 			if (s.aside) d.setText(many(s.notes.length, "note"));
 			else
@@ -1081,7 +1081,15 @@ export class Loom {
 						if (n.color) u.dataset.color = n.color;
 						u.setAttribute("aria-label", nameOf(doc, n).text);
 					});
+			if (!s.aside)
+				el.addEventListener("contextmenu", (e) => {
+					e.preventDefault();
+					if (name.isContentEditable) return;
+					const open = s.head < 0 || si === up;
+					this.host.menu(e, [{ title: open ? "Give it a name" : "Rename", icon: "pencil", section: "loom", run: () => this.editPill(name, si, si === up) }], false);
+				});
 			el.addEventListener("click", (e) => {
+				if (name.isContentEditable) return;
 				const u = (e.target as HTMLElement).closest<HTMLElement>("u"), [i, ni] = u ? u.dataset.n!.split(".").map(Number) : [si, 0];
 				const to = story.scenes[i], n = to.notes[ni], into = si !== up && holds(nest, si);
 				// (who is in there already only wants to see it from nearer)
@@ -1232,6 +1240,16 @@ export class Loom {
 		if (!el || !s) return;
 		this.write(el, plainText(s.name), "Name of the scene", (text) => this.change(renameScene(this.page.story, linesOf(this.page.doc), si, escapeText(text.trim(), false))));
 	}
+	/** A name written on the timeline. What a part begins with gets a heading that way. */
+	private editPill(el: HTMLElement, si: number, opening: boolean): void {
+		const { story, doc } = this.page, s = story.scenes[si];
+		if (!s || !el.isConnected) return;
+		this.write(el, opening ? "" : plainText(s.name), "Name", (text) => {
+			const name = escapeText(text.trim(), false);
+			this.change(opening ? nameOpening(story, si, name) : renameScene(story, linesOf(doc), si, name));
+		});
+		el.addEventListener("blur", () => ((this.lined = null), this.draw()), { once: true });
+	}
 	private editCard(at: At): void {
 		const card = this.lone >= 0 ? this.minis()[at[1]] : this.cardAt(at), el = card?.querySelector<HTMLElement>("b"), n = this.page.story.scenes[at[0]]?.notes[at[1]];
 		if (!el || !n) return;
@@ -1269,7 +1287,7 @@ export class Loom {
 			if (e.key !== "Enter" && e.key !== "Escape") return;
 			e.preventDefault();
 			end(e.key === "Enter");
-			if (this.lone >= 0) this.page.view.contentDOM.focus({ preventScroll: true });
+			if (this.lone >= 0 || this.mode === "full") this.page.view.contentDOM.focus({ preventScroll: true });
 			else this.root.focus({ preventScroll: true });
 		}, ac);
 	}
