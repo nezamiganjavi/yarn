@@ -162,6 +162,7 @@ export class Loom {
 		scroller.prepend(this.hero);
 		this.setPicture(host.picture);
 		const sig = { signal: this.stop.signal };
+		this.line.addEventListener("wheel", (e) => this.rollLine(e), { signal: this.stop.signal });
 		for (const el of [scroller, this.cards]) el.addEventListener("scroll", () => this.scrolled(), { ...sig, passive: true });
 		this.root.addEventListener("keydown", (e) => this.key(e), sig);
 		for (const type of ["keydown", "pointerdown", "wheel"]) this.root.addEventListener(type, () => (this.touched = Date.now()), { ...sig, capture: true, passive: true });
@@ -1099,6 +1100,20 @@ export class Loom {
 		if (this.lone < 0 && this.lined && this.counted?.doc === this.page?.doc && this.lined.row !== this.row) this.drawLine(this.counted!.words);
 		else this.point();
 	}
+	/** A longer row than fits goes sideways by the wheel. */
+	private rollLine(e: WheelEvent): void {
+		const el = this.line, most = el.scrollWidth - el.clientWidth;
+		if (most <= 0 || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+		e.preventDefault();
+		const by = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? el.clientWidth : 1), now = Date.now();
+		// (the notches of a wheel add up while the row is still on its way)
+		const from = this.rolled && now - this.rolled.at < 300 ? this.rolled.to : el.scrollLeft, to = Math.max(0, Math.min(most, from + by));
+		this.rolled = { to, at: now };
+		el.scrollTo({ left: to, behavior: Math.abs(by) < 40 || reduced?.matches ? "auto" : "smooth" });
+	}
+	private rolled: { to: number; at: number } | null = null;
+	/** The scene last brought into sight on the timeline: whoever scrolls it away from there has reasons. */
+	private shown = "";
 	private point(): void {
 		const at = this.page?.at;
 		this.line.querySelectorAll(".is-here").forEach((e) => e.removeClass("is-here"));
@@ -1116,6 +1131,9 @@ export class Loom {
 		el?.addClass("is-here");
 		el?.querySelector(`[data-n="${at.join(".")}"]`)?.addClass("is-here");
 		const left = this.line.querySelector<HTMLElement>(".lm-up")?.offsetWidth ?? 0;
+		const here = el ? (this.lined?.row ?? -1) + "/" + el.dataset.s + "/" + at[0] : "";
+		if (here === this.shown) return;
+		this.shown = here;
 		if (el && (el.offsetLeft < this.line.scrollLeft + left || el.offsetLeft + el.offsetWidth > this.line.scrollLeft + this.line.clientWidth)) this.line.scrollLeft = el.offsetLeft - 60 - left;
 	}
 
@@ -1443,7 +1461,7 @@ export class Loom {
 	/** A heading smaller than the one above it stands inside it. */
 	private sizes(items: MenuItem[], si: number, keys: boolean): void {
 		for (const by of [1, -1] as const) {
-			if (!resize(this.page.story, si, by).length) continue;
+			if (!resize(this.page.story, si, by).set.length) continue;
 			const title = (by > 0 ? "Smaller heading" : "Bigger heading") + (keys ? (by > 0 ? " (Tab)" : " (Shift+Tab)") : "");
 			items.push({ title, icon: by > 0 ? "a-arrow-down" : "a-arrow-up", section: "loom", run: () => (this.page.size(si, by), this.changed()) });
 		}

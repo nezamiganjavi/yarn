@@ -4,6 +4,7 @@ import { EditorState, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import * as M from "../src/loommodel";
 import * as N from "../src/loomnest";
+import { paragraphsOf } from "../src/docx";
 import { parts } from "../src/loompage";
 
 const at = (...lines: string[]) => M.readLines(lines);
@@ -25,13 +26,15 @@ test("headings of one size, text before the first one and Set aside hold nothing
 		assert.ok(!N.nestOf(s).nested);
 });
 
+let said = "";
 const press = (doc: string, line: number, by: 1 | -1): string => {
 	let state = EditorState.create({ doc, extensions: parts.setup });
 	state = state.update({ selection: { anchor: state.doc.line(line).to } }).state;
 	const view = { get state() { return state; }, dispatch: (t: object) => (state = state.update(t).state) } as unknown as EditorView;
 	const did = parts.size(view, by);
-	assert.equal(did, state.doc.toString() !== doc);
-	if (did) assert.equal(state.doc.lineAt(state.selection.main.head).number, line);
+	said = did;
+	if (state.doc.toString() !== doc) assert.equal(did, "");
+	if (!did && state.doc.toString() !== doc) assert.equal(state.doc.lineAt(state.selection.main.head).number, line);
 	return state.doc.toString();
 };
 test("a heading gets smaller or bigger by one sign, and only where that means something", () => {
@@ -40,8 +43,10 @@ test("a heading gets smaller or bigger by one sign, and only where that means so
 	assert.equal(press(flat, 2, -1), flat.replace("## One", "# One"));
 	// nothing above the first to stand in, and no two steps at once
 	assert.equal(press(flat, 2, 1), flat);
+	assert.match(said, /no heading above/);
 	const deep = flat.replace("## Two", "### Two");
 	assert.equal(press(deep, 4, 1), deep);
+	assert.match(said, /already inside/);
 	assert.equal(press(deep, 4, -1), flat);
 	// neither the title nor plain text nor Set aside has a size
 	assert.equal(press(flat, 1, 1), flat);
@@ -56,6 +61,8 @@ test("in a story without a title the first heading never becomes one", () => {
 	const flat = "## One\na\n## Two\nb\n## Three\nc", once = press(flat, 1, -1);
 	assert.equal(once, "## One\na\n### Two\nb\n### Three\nc");
 	assert.equal(press(once, 1, -1), once);
+	assert.match(said, /already one of the biggest/);
+	assert.equal(press(once, 1, 1), flat.replace(/^## One/, "### One").replace(/\n##/g, "\n###"));
 	assert.equal(press(once, 5, -1), "## One\na\n### Two\nb\n## Three\nc");
 });
 
@@ -79,4 +86,36 @@ test("a new scene goes beside the one it is put at", () => {
 	assert.deepEqual([0, 1, 2, 3].map((s) => N.levelAfter(story, s)), [3, 4, 4, 3]);
 	assert.equal(N.levelAfter(at("## A", "## B"), 0), null);
 	assert.equal(M.addScene(at("## A", "a", "### B"), 0, "New")!.edits[0].ins[0], "## New");
+});
+
+test("each step is one that can be seen, and the other key takes it back", () => {
+	// as it comes from Word, with parts and sections already set
+	const word = "# Tea\n## PART I\na\n### One\nb\n### Two\nc\n## PART II\nd\n### Three\ne";
+	assert.equal(press(word, 2, -1), word);
+	assert.match(said, /already one of the biggest/);
+	assert.equal(press(word, 4, 1), word);
+	assert.match(said, /already inside/);
+	// a size was left out between the two: still one press each way
+	const gap = "# Tea\n# PART I\na\n### One\nb\n### Two\nc\n## PART II\nd\n### Three\ne";
+	assert.equal(press(gap, 4, -1), gap.replace("### One", "# One"));
+	assert.equal(press(gap, 8, -1), gap.replace("## PART II", "# PART II"));
+	assert.equal(press(gap, 2, 1), word);
+	for (const [line, by] of [[4, -1], [6, 1], [8, 1]] as const) {
+		const there = press(word, line, by);
+		assert.notEqual(there, word);
+		assert.equal(press(there, line, by > 0 ? -1 : 1), word, String(line));
+	}
+	const shape = (t: string) => JSON.stringify(N.nestOf(M.readLines(t.split("\n"))).up);
+	for (const t of [word, gap, "# T\n## A\n## B\n## C\n### D\n#### E\n## F"]) for (let i = 1; i <= t.split("\n").length; i++) for (const by of [1, -1] as const) {
+		const now = press(t, i, by);
+		assert.ok(now === t || shape(now) !== shape(t), t + i + by);
+	}
+});
+
+test("what stands in what does so in Word", () => {
+	const styles = (t: string) => paragraphsOf(t, "x").map((p) => p.style).filter((s) => /^Heading/.test(s)).join();
+	assert.equal(styles("# T\n# A\n### B\n# C\n### D"), "Heading1,Heading2,Heading1,Heading2");
+	assert.equal(styles("# T\n## A\n### B"), "Heading1,Heading2");
+	assert.equal(styles("# T\n## A\n## B"), "Heading1,Heading1");
+	assert.equal(styles("# T\n### A\n### B"), "Heading2,Heading2");
 });

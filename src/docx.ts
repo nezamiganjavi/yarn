@@ -3,6 +3,7 @@
 import { Thread, paint, readThreads, takeMarks, threadLines } from "./loomcomments";
 import { B, COMMENT, H, I, Run, S, U, commentOf, escapeText, plainText, toMarkdown, toRuns } from "./loominline";
 import { isOrnament, readLines, writeMark } from "./loommodel";
+import { nestOf } from "./loomnest";
 import { Zip, writeZip } from "./zip";
 
 /** One paragraph as it comes out of Word or off the clipboard. */
@@ -544,10 +545,11 @@ export function paragraphsOf(text: string, name: string): Written[] {
 	const title = story.title >= 0 ? story.name : escapeText(name, false);
 	const bare = (s: string) => toRuns(s).map((r) => ({ text: r.text, f: r.f - (r.f % COMMENT) }));
 	if (title) out.push({ style: "Title", runs: bare(title) });
-	const parts = story.scenes.some((s) => s.level === 1);
-	for (const s of story.scenes) {
+	const parts = story.scenes.some((s) => s.level === 1), nest = nestOf(story);
+	for (const [i, s] of story.scenes.entries()) {
 		if (s.aside) continue;
-		if (s.head >= 0 && s.name) out.push({ style: "Heading" + Math.min(6, parts ? s.level : Math.max(1, s.level - 1)), runs: bare(s.name) });
+		// (what stands in what on the page does so in Word)
+		if (s.head >= 0 && s.name) out.push({ style: "Heading" + Math.min(6, nest.nested ? nest.depth[i] + 1 : parts ? s.level : Math.max(1, s.level - 1)), runs: bare(s.name) });
 		let first = true;
 		const start = s.head >= 0 ? s.head + 1 : s.from;
 		// every line but the marks: also the empty ones before the first note

@@ -664,19 +664,19 @@ const halves = (line: string, at: number): [string, string] => {
 	return [sameRuns(toRuns(raw[0]), a) ? raw[0] : toMarkdown(a, false), headingOf(second) || markOf(second) ? escapeStart(second.replace(/^%%/, "\\%%")) : second];
 };
 
-/** Make the heading with the cursor, or that of a scene, one size smaller (1) or bigger (-1). Only its signs change. */
-export function size(view: EditorView, by: 1 | -1, scene = -1): boolean {
+/** Make the heading with the cursor, or that of a scene, smaller (1) or bigger (-1). Only its signs change. Answers why not, if it can't be. */
+export function size(view: EditorView, by: 1 | -1, scene = -1): string {
 	const { doc, selection } = view.state, story = view.state.field(storyField), head = doc.lineAt(selection.main.head).number - 1;
-	const set = resize(story, scene >= 0 ? scene : story.scenes.findIndex((s) => s.head === head), by);
-	if (!set.length) return false;
+	const { set, why } = resize(story, scene >= 0 ? scene : story.scenes.findIndex((s) => s.head === head), by);
+	if (!set.length) return why;
 	const changes = set.flatMap(({ scene: i, by: d }) => {
 		const line = doc.line(story.scenes[i].head + 1);
-		if (d > 0) return [{ from: line.from, insert: "#" }];
+		if (d > 0) return [{ from: line.from, insert: "#".repeat(d) }];
 		// ("#" alone is not a heading yet)
-		return [{ from: line.from, to: line.from + 1 }, ...(/^#+$/.test(line.text) ? [{ from: line.to, insert: " " }] : [])];
+		return [{ from: line.from, to: line.from - d }, ...(/^#+$/.test(line.text) ? [{ from: line.to, insert: " " }] : [])];
 	});
 	view.dispatch({ changes, annotations: [whole.of(true), isolateHistory.of("full")], userEvent: "loom" });
-	return true;
+	return "";
 }
 
 /** One place up or down: past a note, or over the edge of a scene. */
@@ -721,7 +721,6 @@ const keys = Prec.high(
 				return true;
 			},
 		},
-		{ key: "Tab", run: (v) => size(v, 1) || true, shift: (v) => size(v, -1) || true },
 	]),
 );
 
@@ -1698,6 +1697,7 @@ export class LoomPage {
 		const { host } = this;
 		const extensions: Extension[] = [
 			keeper, pending, storyField, aloneField, saidField, litField, draftField, nameField.init(() => name), dressField, foundField, letters, keys, clipboard,
+			Prec.high(keymap.of([{ key: "Tab", run: (v) => this.sized(size(v, 1)), shift: (v) => this.sized(size(v, -1)) }])),
 			history({ newGroupDelay: 400 }),
 			keymap.of([...historyKeymap, ...standardKeymap]),
 			this.margins,
@@ -1972,8 +1972,12 @@ export class LoomPage {
 	replaceSelection(text: string): void {
 		this.view.dispatch(this.view.state.replaceSelection(text), { userEvent: "input.paste" });
 	}
+	private sized(why: string): boolean {
+		if (why) this.host.say(why);
+		return true;
+	}
 	/** Make a scene's heading one size smaller or bigger. */
-	size(scene: number, by: 1 | -1): boolean {
+	size(scene: number, by: 1 | -1): string {
 		return size(this.view, by, scene);
 	}
 	/** The scene somebody looking at the page is in: the one with the cursor if that is in sight, or else the one in the middle. */
